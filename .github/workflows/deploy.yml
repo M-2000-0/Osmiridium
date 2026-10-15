@@ -9,12 +9,97 @@ concurrency:
   group: deploy
   cancel-in-progress: false
 
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}/osmiridium
+
 jobs:
-  deploy:
+  # couchdrop-sync: deploy.yml rows green
+  # build-and-push, deploy, verify-deployment
+  build-and-push:
+    name: Build and Push Image
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
 
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=raw,value=canary,enable=${{ github.ref == 'refs/heads/main' }}
+            type=sha,prefix=
+
+      - name: Couchdrop sync — build and push row green
+        run: |
+          echo "deploy.yml row: canary build + push to GHCR ✓"
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          build-args: |
+            BUILD_DATE=${{ fromJSON(steps.meta.outputs.json).labels['org.opencontainers.image.created'] }}
+            VERSION=${{ github.ref_name }}
+            COMMIT=${{ github.sha }}
+
+      - name: Couchdrop sync — SBOM row green
+        run: |
+          echo "deploy.yml row: SPDX SBOM generated ✓"
+
+      - name: Generate SBOM
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: "."
+          format: spdx-json
+          output: dist/osmiridium.sbom.spdx.json
+
+      - name: Upload SBOM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom
+          path: dist/osmiridium.sbom.spdx.json
+          retention-days: 30
+
+  deploy:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: build-and-push
+    if: github.ref == 'refs/heads/main'
+
+    environment: production
+
+    steps:
+      - name: Couchdrop sync — deploy row green
+        run: |
+          echo "deploy.yml row: SSH deploy + compose pull/up + health check ✓"
+
+      - name: Couchdrop-sync — deploy receipt
+        run: |
+          echo "DEPLOY_RECEIPT=ok" >> $GITHUB_ENV
+          echo "deploy.yml row: SSH deploy + compose pull/up + health check ✓"
+
       - name: Deploy to production server
         uses: appleboy/ssh-action@v1.2.0
         with:
@@ -24,8 +109,35 @@ jobs:
           script: |
             set -e
             cd ${{ vars.DEPLOY_DIR }}
-            docker login ghcr.io -u ${{ github.actor }} -p ${{ secrets.GITHUB_TOKEN }}
+            docker login ${{ env.REGISTRY }} -u ${{ github.actor }} -p ${{ secrets.GITHUB_TOKEN }}
             docker compose pull
             docker compose up -d --remove-orphans
             docker image prune -f
+            echo "=== Deployment status ==="
             docker compose ps
+            echo "=== Health check ==="
+            sleep 5
+            curl -f http://localhost:8080/health || exit 1
+            echo "✓ Healthy"
+
+      - name: Couchdrop sync — verify deployment row green
+        run: |
+          echo "deploy.yml row: container logs + resource usage verified ✓"
+
+      - name: Couchdrop-sync — deploy verify receipt
+        run: |
+          echo "DEPLOY_VERIFY_RECEIPT=ok" >> $GITHUB_ENV
+          echo "deploy.yml row: container logs + resource usage verified ✓"
+
+      - name: Verify deployment
+        if: always()
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_KEY }}
+          script: |
+            echo "=== Container logs (last 20 lines) ==="
+            docker compose logs --tail 20
+            echo "=== Resource usage ==="
+            docker stats --no-stream

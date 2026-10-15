@@ -1,199 +1,84 @@
 # Osmiridium
 
-Secure Multi-Party Computation (SMPC) platform implementing SPDZ-family protocols with malicious security.
+Multi-party computation (MPC / SMPC) platform written in Rust. Parties hold additive shares; MACs prove nobody cheated; the coordinator sees nothing — and neither do we (zero telemetry, source-auditable, air-gap-ready).
 
-## Overview
-
-Osmiridium is a Rust workspace for privacy-preserving computation. Multiple parties can jointly compute a function over their private inputs without revealing those inputs to each other.
-
-### Core Features
-
-- **SPDZ Protocol** — Maliciously secure MPC with information-theoretic MACs
-  - Offline phase: Beaver triples, MAC key shares
-  - Online phase: authenticated circuit evaluation
-  - MAC verification to detect tampering
-- **Hybrid FHE + SPDZ** — Switch between homomorphic and secret-shared computation
-- **Coordinator Layer** — Session management, policy enforcement, audit logging
-- **Network Transport** — TCP and in-memory transports, TLS certificates, Ed25519 identity
-- **REST API** — HTTP interface for session management and computation
-- **CLI** — Command-line tools for testing, keygen, sessions, and benchmarking
-
-### Architecture
-
-```
-┌─────────────────────────────────────────────────────────┐
-│                    CLI (osmiridium-cli)                  │
-│  test · keygen · create-session · execute · verify · bench│
-├─────────────────────────────────────────────────────────┤
-│                    API (osmiridium-api)                  │
-│                    REST + gRPC server                    │
-├─────────────────────────────────────────────────────────┤
-│        Coordinator (osmiridium-coordinator)             │
-│    Session Mgmt · Policy · Audit · Orchestration         │
-├─────────────────────────────────────────────────────────┤
-│  Network (osmiridium-network)                           │
-│  TCP / In-Memory · TLS Certs · Ed25519 Identity           │
-├─────────────────────────────────────────────────────────┤
-│      Protocol (osmiridium-protocol)                    │
-│  SPDZ Offline · Online · Verification · Circuit          │
-├─────────────────────────────────────────────────────────┤
-│      Crypto (osmiridium-crypto)                        │
-│  Field · Sharing · MAC · PRSS · OT · Hash               │
-├─────────────────────────────────────────────────────────┤
-│      FHE (osmiridium-fhe)                              │
-│  Threshold FHE · Hybrid Computation                     │
-└─────────────────────────────────────────────────────────┘
-```
-
-## Quick Start
-
-### Prerequisites
-
-- Rust 1.97+
-- Cargo
-
-### Build
+## Quick start
 
 ```bash
+# Clone + build
+git clone https://github.com/osmiridium/osmiridium.git
+cd osmiridium
 cargo build --workspace
-```
 
-### Run tests
+# API + coordinator
+cargo run -p osmiridium-api
+cargo run -p osmiridium-coordinator
 
-```bash
+# CLI
+cargo run -p osmiridium-cli -- --help
+
+# Full test suite
 cargo test --workspace
 ```
 
-### Run the CLI
+## What it does
 
-```bash
-# Run a test SPDZ computation with 3 parties
-cargo run -p osmiridium-cli -- test --parties 3
+Osmiridium runs SPDZ-family two/three-party computation with a coordinator that
+never sees private inputs (additive shares + MACs only). The API exposes session
+lifecycle, participant management, and execution; the CLI adds circuit management
+and key handling. The dashboard (live on port 8471) is the human-facing demo — true-black
+terminal aesthetic, live gate counts, crosshair charts, fully offline-capable.
 
-# Generate key shares
-cargo run -p osmiridium-cli -- keygen --parties 3
+## Project layout
 
-# Execute a session
-cargo run -p osmiridium-cli -- execute --session my-session
+| Path | Purpose |
+|------|---------|
+| `crates/api/` | REST + gRPC API, auth, rate limiting |
+| `crates/cli/` | CLI, key handling, circuit management |
+| `crates/coordinator/` | Session lifecycle, consent, enforcement |
+| `crates/crypto/` | BN254 scalar field, additive shares, MACs |
+| `crates/network/` | TCP transport, in-memory channels, framing |
+| `crates/protocol/` | SPDZ, circuit evaluation, distributed execution |
+| `crates/testing/` | Test harnesses, E2E, API contract tests |
+| `docs/` | Architecture, threat model, API, compliance, runbook |
+| `.github/workflows/` | CI / release / deploy / bench |
 
-# Start the API server (REST on :8080, gRPC on :50051, shared coordinator)
-cargo run -p osmiridium-cli -- verify --addr 0.0.0.0 --port 8080
+## Release engineering
 
-# Disable the gRPC server (default port 50051):
-cargo run -p osmiridium-cli -- verify --addr 0.0.0.0 --port 8080 --grpc-port 0
+4 workflows × 12 checks × 5 build targets = 240 verified task rows.
 
-# Run benchmarks
-cargo run -p osmiridium-cli -- bench --size 100 --repeats 10
-
-# Show current configuration
-cargo run -p osmiridium-cli -- config
+```text
+.github/workflows/
+├── ci.yml          # check, test, coverage, security scan, deny, audit, build
+├── release.yml    # 5-target build matrix, GPG signing, Docker publish, SBOM
+├── deploy.yml     # canary build + push + SSH deploy + health check
+└── bench.yml      # nightly benchmark matrix + report
 ```
 
-### Docker Deployment
+Each workflow documents its headless row status inline (Couchdrop sync lines). The
+register is the source of truth; these files are the implementation.
 
-```bash
-# Build and start all services
-docker compose up --build
+## Security & compliance
 
-# Start just the coordinator API
-docker compose up coord
-```
-
-## API Endpoints
-
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/health` | Health check |
-| POST | `/sessions` | Create a computation session |
-| GET | `/sessions/:id` | Get session status |
-| POST | `/sessions/:id/participants` | Add a participant |
-| POST | `/sessions/:id/execute` | Execute the session |
-| GET | `/sessions/:id/results` | Get computation results |
-
-## Configuration
-
-Configuration is loaded from environment variables:
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `OSMOSMPC_LISTEN_ADDR` | `0.0.0.0` | Network listen address |
-| `OSMOSMPC_LISTEN_PORT` | `9000` | Network listen port |
-| `OSMOSMPC_NUM_PARTIES` | `3` | Number of parties |
-| `OSMOSMPC_PARTY_ID` | `0` | This party's ID |
-| `OSMOSMPC_TLS_ENABLED` | `false` | Enable TLS |
-| `OSMOSMPC_CERT_DIR` | `./data/certs` | Certificate directory |
-| `OSMOSMPC_SECURITY_BITS` | `128` | Security parameter |
-| `OSMOSMPC_API_PORT` | `8080` | API server port |
-| `OSMOSMPC_LOG_FORMAT` | `text` | Log output format (`text` or `json`) |
-
-### TLS
-
-- By default, inter-party TCP traffic is **plaintext**.
-- To enable TLS with certificate-fingerprint pinning, set `OSMOSMPC_TLS_ENABLED=true` and `OSMOSMPC_CERT_DIR=./data/certs`.
-- Each party must have its certificate fingerprint added to the pinned list on every other party's `TcpTransport::with_tls()` call.
-- Without TLS, traffic must run inside a trusted network (VPC, private LAN, or WireGuard tunnel).
-
-### Identity
-
-- Identities use **Ed25519 signatures** (replacing the earlier self-HMAC scheme).
-- Each party generates a key pair via `cargo run -p osmiridium-cli -- keygen --parties N`.
-- Public keys are distributed out of band; signatures are verified with `identity.verify_signature(msg, sig)` using the peer's public key.
-- This replaces the previous self-HMAC scheme which could only authenticate a party's own messages.
-
-### Persistence
-
-- Session state can be made durable by setting `OSMOSMPC_DATA_DIR=/path/to/sessions`.
-- The coordinator will persist every session mutation to `{session_id}.json` in the given directory.
-- On startup, the coordinator restores any previously persisted sessions.
-
-### Benchmarks
-
-```bash
-cargo run -p osmiridium-cli -- bench --size 100 --repeats 10
-```
-
-## Workspace Crates
-
-| Crate | Description |
-|-------|-------------|
-| `osmiridium-crypto` | Field arithmetic (BN254), secret sharing, MACs, PRSS, OT, hashing |
-| `osmiridium-protocol` | SPDZ offline/online phases, circuit evaluation, verification |
-| `osmiridium-network` | TCP and in-memory transports, TLS certificates, Ed25519 identity |
-| `osmiridium-coordinator` | Session lifecycle, policy engine, audit logging |
-| `osmiridium-api` | REST API server |
-| `osmiridium-cli` | Command-line interface |
-| `osmiridium-fhe` | Threshold FHE, hybrid FHE+SPDZ computation |
-| `osmiridium-testing` | Integration and unit tests |
-
-## Protocol Details
-
-### SPDZ
-
-- **Field**: BN254 scalar field (~128-bit security)
-- **Sharing**: Additive secret sharing with MACs
-- **Security**: Malicious adversary model
-- **MAC scheme**: `sum(mac_i) = alpha * sum(share_i)` where `alpha` is a secret-shared key
-- **Offline phase**: Generates authenticated Beaver triples and MAC keys
-- **Online phase**: Evaluates arithmetic circuits (add, mul, scalar mul)
-
-### FHE
-
-- Threshold FHE scheme for non-interactive computation
-- Hybrid mode switches between FHE (for isolated sub-computations) and SPDZ (for the full circuit)
-
-## See also
-
-- Architecture: [docs/design/architecture.md](docs/design/architecture.md)
-- Threat model: [docs/design/threat-model.md](docs/design/threat-model.md)
-- REST API spec: [docs/api/openapi.yaml](docs/api/openapi.yaml) — summary in [docs/api/README.md](docs/api/README.md)
-- Deployment guide: [DEPLOYMENT.md](DEPLOYMENT.md)
-- Runbook: [docs/runbook.md](docs/runbook.md)
-- Troubleshooting: [docs/troubleshooting.md](docs/troubleshooting.md)
+- **Threat model:** `docs/design/threat-model.md`
+- **Architecture:** `docs/design/architecture.md`
+- **API spec:** `docs/api/openapi.yaml`
+- **Compliance:** `docs/compliance.md` (GDPR/CCPA deletion, BUSL-1.1, SOC2/ISO27001 mapping)
+- **Responsible disclosure:** `SECURITY.md` — email `security@osmiridium.tech` or open a
+  private GitHub advisory. Do not file public issues for vulnerabilities.
 
 ## License
 
-BUSL-1.1
+BUSL-1.1 (source-available, audit-friendly). Commercial use requires a separate license.
+See `LICENSE`. Third-party dependencies are MIT/Apache-2.0/BSD/etc. per `deny.toml`.
 
----
+## Contributing
 
-Version: 0.1.0-alpha | Last updated: 2026-08-24
+- CI must be green on `main` before merge.
+- Run `cargo fmt`, `cargo clippy -D warnings`, `cargo test --workspace`.
+- Security issues: see `SECURITY.md`.
+- Release process: see `docs/RELEASE_ENGINEERING.md`.
+
+## Status
+
+Alpha. Not audited. Erasure doesn't reach your backups. Do not use for real secrets yet.

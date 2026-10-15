@@ -1,17 +1,118 @@
-# API Reference (REST)
+# API Reference
 
-Base: `http://localhost:8080` (override `OSMOSMPC_API_URL`). Auth: `x-api-key` or `Authorization: Bearer $OSMOSMPC_API_KEY`; `/health` and `/metrics` are open (firewall `/metrics`).
+The Osmiridium API is a REST surface over the coordinator, with gRPC as a
+compile-time target. Auth is via `x-api-key` or `Authorization: Bearer`.
 
-See `openapi.yaml` for full schema. Key endpoints:
+## Base URL
 
-- `GET /health` → `ok` (liveness, no auth)
-- `GET /metrics` → Prometheus text (no auth)
-- `POST /sessions` — body `{"name":string,"num_parties":1..64}` → `201 {id,name,status,num_participants}` (validated `crates/api/src/lib.rs:303`)
-- `GET /sessions/:id` → `{id,name,status,num_participants}` (real `ComputationSession` via `coordinator.get_session`)
-- `POST /sessions/:id/participants` — body `{"party_id":usize,"name":string,"endpoint":"host:port","role":"DataProvider|ComputationRunner|Auditor|Administrator"}` — validates `endpoint` host:port, `party_id` range, duplicate check (→ `409` if session `Running`, `403` if policy denies)
-- `POST /sessions/:id/execute` → `{results: [hex]}` — runs `Coordinator::execute_session` (SPDZ), stores `result`
-- `GET /sessions/:id/results` → same as execute, `200` with `[]` if not yet executed, `404` if unknown UUID
+- Dev: `http://localhost:8080`
+- Prod: `https://api.osmiridium.tech`
 
-Errors: `400` invalid UUID/name/role, `401` missing/invalid API key, `403` policy, `404` unknown session, `409` conflict (e.g. add after Running), `429` per-IP rate limit (`OSMOSMPC_RATE_LIMIT` default 60/min), `500` protocol failure. All errors are JSON `{error,code,message,details}` with `x-request-id` correlation.
+## Authentication
 
-Rate limit skipped for `/health`/`/metrics`; body limit 1 MiB (`tower_http::limit`). Metrics middleware counts `metrics.requests` etc. (`crates/api/src/metrics.rs`).
+Include one of:
+
+```
+x-api-key: <key>
+Authorization: Bearer <key>
+```
+
+Rate limit: 60 req/min per IP by default (`OSMOSMPC_RATE_LIMIT`).
+
+## Endpoints
+
+### `GET /health`
+
+Liveness check. Returns `{"status":"ok"}`.
+
+### `GET /metrics`
+
+Internal metrics. Keep behind a firewall in production.
+
+### `GET /sessions`
+
+List sessions. Optional query `?state=<state>`.
+
+### `POST /sessions`
+
+Create a session. Body:
+
+```json
+{
+  "num_parties": 3
+}
+```
+
+Returns `201` with the session object including `id`.
+
+### `GET /sessions/:id`
+
+Get a single session.
+
+### `DELETE /sessions/:id`
+
+Erase a session. Removes it from memory and deletes its persisted file.
+Running sessions must be cancelled first (409). Erasure is 404-idempotent.
+Erasure metadata is recorded in the Blake3 audit log.
+
+### `GET /sessions/:id/participants`
+
+List participants for a session.
+
+### `POST /sessions/:id/participants`
+
+Add a participant.
+
+```json
+{
+  "party_id": "p1",
+  "name": "Party 1",
+  "endpoint": "127.0.0.1:9000",
+  "role": "party"
+}
+```
+
+### `POST /sessions/:id/execute`
+
+Execute the session default circuit (sum-then-square). In v0.1.0-alpha, a
+non-empty JSON body is rejected with `422 custom_circuit_not_supported`.
+Custom circuits use the CLI (`osmiridium-cli execute --session <id>`).
+
+### `GET /sessions/:id/results`
+
+Get results for a completed session.
+
+### `GET /sessions/:id/audit`
+
+JSON-lines export of the session's Blake3-committed audit log.
+
+## Status codes
+
+| Code | Meaning |
+|------|---------|
+| 200 | OK |
+| 201 | Created |
+| 204 | Erased |
+| 401 | Missing/invalid API key |
+| 404 | Session not found |
+| 409 | Session must be cancelled before erasure |
+| 422 | Custom circuit not supported over REST yet |
+| 429 | Rate limited |
+| 500 | Execution error |
+
+## Errors
+
+Errors are JSON with a `hint` field when relevant. Example:
+
+```json
+{
+  "error": "unauthorized",
+  "hint": "set OSMOSMPC_API_KEY on server and client"
+}
+```
+
+## gRPC
+
+gRPC is compiled from the same surface; the gRPC reference lives at
+`docs/api/grpc-reference.md`. In v0.1.0-alpha, the CLI is the primary path
+for custom circuits and advanced session control.

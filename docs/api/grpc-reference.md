@@ -1,12 +1,43 @@
 # gRPC Reference
 
-Proto: `crates/api/proto/osmiridium.proto` package `osmiridium.api.v1`, service `CoordinatorService`.
+Osmiridium compiles a gRPC surface alongside the REST API from the same
+session/participant/execution semantics. The protobuf definitions are
+vendored in workspace; `protoc` is provided by `protoc-bin-vendored` (run
+`cargo clean && cargo build` if you see `protoc not found`).
 
-- `Health(HealthRequest) → HealthResponse {status}` — no auth.
-- `CreateSession(CreateSessionRequest{name,num_parties}) → CreateSessionResponse{session_id}` — validates `name` len, `num_parties` 2..64.
-- `AddParticipant(AddParticipantRequest{session_id,party_id,name,endpoint,role}) → AddParticipantResponse{ok}` — same endpoint/role/party_id validation as REST.
-- `GetSession(GetSessionRequest{session_id}) → GetSessionResponse{session_id,name,status,num_participants}` — real session data.
-- `DefineCircuit(DefineCircuitRequest{session_id,circuit:bytes(bincode)}) → DefineCircuitResponse{ok}` — attaches `ArithmeticCircuit`, only in `Created`/`Configured`.
-- `ExecuteSession(ExecuteSessionRequest{session_id,inputs:[PartyInputs]}) → ExecuteSessionResponse{outputs:[PartyOutputs]}` — runs `execute_distributed` if participants have endpoints.
+## Services
 
-Shared `Coordinator` with REST (see `crates/api/src/lib.rs:389` `run_server_with_grpc`); disable gRPC with `--grpc-port 0` or `grpc_addr="-"`. Auth via `x-api-key`/`authorization` metadata (mirrors REST). Error mapping: `NOT_FOUND` → session unknown, `INVALID_ARGUMENT` → bad UUID/role, `PERMISSION_DENIED` → policy, `RESOURCE_EXHAUSTED` → rate limit, `INTERNAL` → protocol failure. Reflection/health not yet exposed (tracked).
+| Service | Purpose |
+|---------|---------|
+| SessionService | Create, list, get, delete, execute sessions |
+| ParticipantService | Add/list participants per session |
+| AuditService | Export Blake3-committed audit log |
+| HealthService | Liveness |
+
+## Ports
+
+- REST: `OSMOSMPC_LISTEN_PORT` (default 8080)
+- gRPC: `OSMOSMPC_GRPC_PORT` (default 50051)
+
+## Auth
+
+gRPC auth mirrors the REST API key model. Operators should gate gRPC behind
+TLS/mTLS in production (`OSMOSMPC_TLS_ENABLED=1`).
+
+## Example
+
+```bash
+# gRPC health check (conceptual)
+grpcurl -plaintext localhost:50051 osmiridium.Health/Check
+```
+
+Full client code generation and examples are pending; in v0.1.0-alpha the
+CLI and REST API are the primary interfaces. Track the gRPC coverage tasks
+in the release register for parity status.
+
+## Relationship to REST
+
+Both surfaces share the same session lifecycle and enforcement policy. The
+REST OpenAPI spec is authoritative for the REST shape at
+`docs/api/openapi.yaml`; gRPC parity is tracked per endpoint in the release
+engineering register.

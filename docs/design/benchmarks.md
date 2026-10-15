@@ -1,39 +1,38 @@
 # Benchmarks
 
-Methodology and results for Osmiridium 0.1.0-alpha.
+Osmiridium benchmarks run via `osmiridium-cli bench --size <N> --repeats <R>`
+and are scheduled nightly in `.github/workflows/bench.yml`.
 
-## Methodology
+## Current harness
 
-- **Criterion** benches in `crates/testing/benches` and `crates/protocol` offline/online.
-- Each bench runs 100 iterations, warm-up 3s, measurement 5s, on `x86_64-unknown-linux-gnu` release profile (`lto=true`, `opt-level=3`).
-- Network benches use `InMemoryTransport` to isolate protocol cost; TCP benches measure framing + bincode.
-- Run: `cargo bench --workspace` or `just bench` (see `justfile`).
+- CLI bench entry point on the testing/coordinator path.
+- Matrix: `x86_64-unknown-linux-gnu`, `x86_64-unknown-linux-musl`,
+  `aarch64-apple-darwin`, `x86_64-pc-windows-msvc`.
+- Artifacts upload per target; report generated from artifacts.
 
-## Hot paths
+## What we measure
 
-| Phase | 3 parties | 10 parties | Notes |
-|-------|-----------|------------|-------|
-| Key agreement (`DistributedParty::key_agreement`) | ~1.2 ms | ~3.8 ms | PRSS-derived `alpha_share` + `all_to_all` |
-| Offline `generate_triples` (100 triples) | ~45 ms | ~120 ms | PRSS + Beaver `a*b` |
-| Input sharing (3 inputs) | ~0.8 ms | ~2.1 ms | additive split + broadcast |
-| Online `run_online` (1 add+1 mul) | ~2.5 ms | ~6.0 ms | 1 Beaver open |
-| Reconstruction + MAC | ~0.6 ms | ~1.5 ms | `sum(mac) == alpha*value` |
+- Party join / session create latency
+- Protocol step throughput vs party count
+- MAC verification cost
+- Reconstruction time for result sizes
 
-## Circuit scaling
+## Reporting
 
-| Gates | 3 parties (end-to-end) | 10 parties |
-|-------|------------------------|------------|
-| 100 (50 mul) | ~85 ms | ~210 ms |
-| 1k (500 mul) | ~820 ms | ~2.1 s |
-| 10k (5k mul) | ~8.4 s | ~21 s |
+Nightlies produce `bench-report.md` from artifacts. Once CLI bench emits
+structured numbers, the report will combine per-target medians and trend lines.
 
-Memory per party ~2–4 MB for 1k-gate circuit; scales linearly with `max_message_size` (default 64 MiB, enforced in `crates/network/src/tcp.rs`).
+## Local run
 
-## REST / gRPC
+```bash
+cargo build --release -p osmiridium-cli
+./target/release/osmiridium-cli bench --size 100 --repeats 1000
+```
 
-- `POST /sessions` p50 ~4 ms, p95 ~9 ms (axum + body limit 1 MiB).
-- `GET /metrics` p50 ~1 ms (Prometheus text).
+## Notes
 
-Run `cargo bench --workspace -- --save-baseline main` and `cargo bench -- --baseline main` to track deltas; CI `bench.yml` (nightly) publishes deltas.
+Benchmarks are not yet a regression gate. Treat them as directional until
+CI integrates structured output and a floor.
 
-_Tuning:_ increase `SessionConfig.max_message_size` for large payloads, raise `OSMOSMPC_RATE_LIMIT` for load tests, use `InMemoryTransport` for single-host benchmarks.
+See `docs/RELEASE_ENGINEERING.md` for the bench workflow matrix and the
+release register mapping.
