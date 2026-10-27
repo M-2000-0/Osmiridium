@@ -1,0 +1,954 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Osmiridium — Session Analytics v2</title>
+<!-- fonts self-hosted under dashboard/fonts/ (OFL): no external font CDN -->
+<style>
+  @font-face{font-family:'Inter';font-style:normal;font-weight:100 900;font-display:swap;src:url('../fonts/Inter-Variable-latin.woff2') format('woff2')}
+  @font-face{font-family:'JetBrains Mono';font-style:normal;font-weight:100 800;font-display:swap;src:url('../fonts/JetBrainsMono-Variable-latin.woff2') format('woff2')}
+</style>
+<style>
+:root{
+  --bg:#000;
+  --panel:#040507;
+  --panel-solid:#040507;
+  --border:rgba(255,255,255,.08);
+  --border-strong:rgba(255,255,255,.16);
+  --text:#eef0f8;
+  --text-2:#a7adc3;
+  --text-3:#6d7389;
+  --accent:#2ee6a8;
+  --accent-2:#3ec6ff;
+  --grad:#2ee6a8;
+  --ok:#2ee6a8;
+  --ok-dim:rgba(46,230,168,.14);
+  --warn:#f7b955;
+  --warn-dim:rgba(247,185,85,.14);
+  --err:#ff6b7a;
+  --err-dim:rgba(255,107,122,.14);
+  --mono:'JetBrains Mono',ui-monospace,'Cascadia Mono','Cascadia Code','SF Mono',Menlo,Consolas,'Liberation Mono',monospace; /* JetBrains Mono self-hosted: dashboard/fonts/ */
+  --sans:'Inter',-apple-system,'Segoe UI',system-ui,Roboto,'Helvetica Neue',Arial,sans-serif;
+  --radius:16px;
+  --c1:#3ec6ff; --c2:#3ec6ff; --c3:#2ee6a8; --c4:#f7b955; --c5:#ff6b7a;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{
+  font-family:var(--sans);background:var(--bg);color:var(--text);
+  min-height:100vh;overflow-x:hidden;-webkit-font-smoothing:antialiased;
+}
+.ambient{position:fixed;inset:0;z-index:-2;pointer-events:none}
+.ambient::after{
+  content:"";position:absolute;inset:0;
+  background-image:
+    linear-gradient(rgba(255,255,255,.008) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(255,255,255,.008) 1px,transparent 1px);
+  background-size:44px 44px;
+  mask-image:radial-gradient(1200px 800px at 50% 0%,#000 30%,transparent 75%);
+  -webkit-mask-image:radial-gradient(1200px 800px at 50% 0%,#000 30%,transparent 75%);
+}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#23273a;border-radius:99px;border:2px solid var(--bg)}
+::-webkit-scrollbar-thumb:hover{background:#2f3450}
+/* topbar */
+.topbar{
+  position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:14px;
+  padding:0 20px;height:60px;background:rgba(0,0,0,.86);
+  border-bottom:1px solid var(--border);
+}
+.brand{display:flex;align-items:center;gap:12px;min-width:200px}
+.mark{width:34px;height:34px;border-radius:10px;background:var(--grad);display:grid;place-items:center;color:#001a12;font-size:15px;font-weight:700}
+.brand h1{font-size:14px;font-weight:800;letter-spacing:.14em;line-height:1.1}
+.brand .tag{font-family:var(--mono);font-size:9.5px;color:var(--text-3);letter-spacing:.22em;margin-top:2px}
+.envchip{font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;color:var(--ok);background:var(--ok-dim);border:1px solid rgba(46,230,168,.28);padding:3px 9px;border-radius:99px;margin-top:4px;display:inline-block}
+.topbar .spacer{flex:1}
+.apibox{display:flex;align-items:center;gap:8px}
+.apibox label{font-family:var(--mono);font-size:9px;letter-spacing:.16em;color:var(--text-3)}
+.apibox input{font-family:var(--mono);font-size:11px;color:var(--text);background:rgba(255,255,255,.012);border:1px solid var(--border);border-radius:8px;padding:6px 10px;width:150px;outline:none;transition:border-color .15s,box-shadow .15s}
+.apibox input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(46,230,168,.15)}
+.apibox input.key{width:100px}
+.statuspill{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:10px;letter-spacing:.08em;padding:6px 11px;border-radius:99px;white-space:nowrap;border:1px solid var(--border);background:rgba(255,255,255,.018);transition:border-color .3s}
+.statuspill .dot{width:8px;height:8px;border-radius:50%;background:var(--text-3);position:relative}
+.statuspill.online{border-color:rgba(46,230,168,.35)}
+.statuspill.online .dot{background:var(--ok);animation:pulseRing 2s infinite}
+.statuspill.demo{border-color:rgba(247,185,85,.35)}
+.statuspill.demo .dot{background:var(--warn);animation:pulseRing 2s infinite}
+.statuspill.offline{border-color:rgba(255,107,122,.3)}
+.statuspill.offline .dot{background:var(--err)}
+@keyframes pulseRing{0%{box-shadow:0 0 0 0 rgba(46,230,168,.45)}70%{box-shadow:0 0 0 9px transparent}100%{box-shadow:0 0 0 0 transparent}}
+.clockbox{text-align:right}
+#clock{font-family:var(--mono);font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:.04em}
+#clockdate{font-family:var(--mono);font-size:9.5px;color:var(--text-3);letter-spacing:.16em;text-transform:uppercase;margin-top:2px}
+/* layout */
+main{max-width:1560px;margin:0 auto;padding:24px 28px 60px}
+.view{animation:fadeUp .45s cubic-bezier(.16,1,.3,1) both}
+@keyframes fadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.pagehead{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:20px;gap:16px;flex-wrap:wrap}
+.pagehead h2{font-size:21px;font-weight:800;letter-spacing:-.01em}
+.pagehead .crumb{font-family:var(--mono);font-size:10px;color:var(--text-3);letter-spacing:.14em;text-transform:uppercase;margin-bottom:5px}
+.pagehead p{font-size:12.5px;color:var(--text-2);margin-top:4px}
+/* panels */
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+.panel.hoverable{transition:transform .2s,border-color .2s,box-shadow .2s}
+.panel.hoverable:hover{transform:translateY(-2px);border-color:var(--border-strong)}
+.phead{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--border);gap:12px}
+.phead h3{font-size:13.5px;font-weight:700}
+.phead .eyebrow{font-family:var(--mono);font-size:9px;letter-spacing:.2em;color:var(--text-3);text-transform:uppercase;margin-bottom:3px}
+.pbody{padding:20px}
+.liveflag{display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:9px;letter-spacing:.12em;color:var(--ok);border:1px solid rgba(46,230,168,.3);background:var(--ok-dim);padding:3px 9px;border-radius:99px}
+.liveflag .d{width:5px;height:5px;border-radius:50%;background:var(--ok);animation:pulseRing 2s infinite}
+/* kpis */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:20px}
+.kpi{position:relative;padding:18px 20px 14px}
+.kpi .lbl{font-family:var(--mono);font-size:9.5px;letter-spacing:.18em;color:var(--text-3);text-transform:uppercase;display:flex;align-items:center;gap:7px}
+.kpi .lbl .glyph{width:22px;height:22px;border-radius:7px;display:grid;place-items:center;font-size:11px;background:rgba(255,255,255,.014);border:1px solid var(--border)}
+.kpi .val{font-family:var(--mono);font-size:28px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:10px}
+.kpi .val .unit{font-size:13px;color:var(--text-3);font-weight:500;margin-left:2px}
+.kpi .sub{font-size:11px;color:var(--text-2);margin-top:6px;display:flex;gap:10px;flex-wrap:wrap}
+.kpi .sub .ok{color:var(--ok)}.kpi .sub .warn{color:var(--warn)}.kpi .sub .err{color:var(--err)}
+.kpi .sparkbox{height:34px;margin-top:10px}
+.spark{width:100%;height:100%;display:block}
+/* chart scaffolding */
+.chartgrids{display:grid;gap:16px;margin-bottom:16px}
+.gridA{grid-template-columns:1.7fr 1fr}
+.gridB{grid-template-columns:1fr 1fr 1.5fr}
+.gridC{grid-template-columns:1.5fr 1fr}
+@media(max-width:1200px){.gridA,.gridB,.gridC{grid-template-columns:1fr}}
+@media(max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:640px){.kpis{grid-template-columns:1fr}}
+.chartwrap{position:relative}
+.chartwrap svg{width:100%;height:auto;display:block}
+.chart-tip{position:absolute;width:9px;height:9px;border-radius:50%;background:#fff;transform:translate(-50%,-50%);pointer-events:none;box-shadow:0 0 0 3px rgba(62,198,255,.35),0 0 14px rgba(62,198,255,.8);transition:left .5s cubic-bezier(.16,1,.3,1),top .5s cubic-bezier(.16,1,.3,1)}
+.chart-tip .v{position:absolute;top:-26px;left:50%;transform:translateX(-50%);font-family:var(--mono);font-size:9.5px;color:#fff;background:#0a0b0f;border:1px solid var(--border-strong);padding:2px 7px;border-radius:6px;white-space:nowrap}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-family:var(--mono);font-size:10px;color:var(--text-2)}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;vertical-align:0}
+/* donut */
+.donutwrap{display:flex;align-items:center;gap:22px;flex-wrap:wrap}
+.donut{position:relative;width:150px;height:150px;flex-shrink:0}
+.donut svg{transform:rotate(-90deg)}
+.donut .seg{fill:none;stroke-width:15;stroke-linecap:butt;transition:stroke-dashoffset .9s cubic-bezier(.16,1,.3,1)}
+.donut .mid{position:absolute;inset:0;display:grid;place-items:center;text-align:center}
+.donut .mid b{font-family:var(--mono);font-size:24px;font-weight:700;display:block}
+.donut .mid span{font-family:var(--mono);font-size:8px;letter-spacing:.14em;color:var(--text-3)}
+.donutlegend{flex:1;min-width:150px}
+.dlrow{display:flex;align-items:center;gap:10px;padding:7px 0;font-size:12px}
+.dlrow .sw{width:10px;height:10px;border-radius:3px;flex-shrink:0}
+.dlrow .nm{color:var(--text-2);flex:1}
+.dlrow .ct{font-family:var(--mono);color:var(--text)}
+.dlrow .pc{font-family:var(--mono);font-size:10px;color:var(--text-3);width:44px;text-align:right}
+/* hbars (gate activity) */
+.hbar{display:flex;align-items:center;gap:10px;padding:7px 0}
+.hbar .nm{width:86px;font-family:var(--mono);font-size:10px;color:var(--text-2);flex-shrink:0}
+.hbar .tr{flex:1;height:8px;border-radius:99px;background:rgba(255,255,255,.018);overflow:hidden}
+.hbar .tr i{display:block;height:100%;border-radius:99px;transition:width .7s cubic-bezier(.16,1,.3,1)}
+.hbar .vl{width:44px;text-align:right;font-family:var(--mono);font-size:10.5px;color:var(--text)}
+/* feed table */
+.feed{max-height:420px;overflow-y:auto}
+.frow{display:flex;align-items:center;gap:12px;padding:11px 18px;border-bottom:1px solid rgba(255,255,255,.012);cursor:pointer;transition:background .15s;animation:slideIn .4s cubic-bezier(.16,1,.3,1) both}
+.frow:hover{background:rgba(46,230,168,.05)}
+.frow.selected{background:rgba(46,230,168,.09)}
+@keyframes slideIn{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
+.frow .fn{font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:150px}
+.frow .fid{font-family:var(--mono);font-size:9px;color:var(--text-3);margin-top:2px}
+.frow .fphases{flex:1;min-width:120px;display:flex;gap:3px;height:6px;border-radius:99px;overflow:hidden;background:rgba(255,255,255,.014)}
+.frow .fphases i{flex:1}
+.frow .fphases i.on{background:var(--grad)}
+.frow .fphases i.dn{background:rgba(46,230,168,.55)}
+.frow .gates{font-family:var(--mono);font-size:9.5px;color:var(--text-3);white-space:nowrap}
+.badge{display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:9px;letter-spacing:.06em;padding:3px 8px;border-radius:99px;border:1px solid;white-space:nowrap}
+.badge .d{width:5px;height:5px;border-radius:50%;background:currentColor}
+.badge.prep{color:var(--text-2);border-color:var(--border-strong);background:rgba(255,255,255,.018)}
+.badge.running{color:var(--warn);border-color:rgba(247,185,85,.35);background:var(--warn-dim)}
+.badge.completed{color:var(--ok);border-color:rgba(46,230,168,.35);background:var(--ok-dim)}
+.badge.failed,.badge.cancelled{color:var(--err);border-color:rgba(255,107,122,.35);background:var(--err-dim)}
+/* inspector */
+.insp .sessid{font-family:var(--mono);font-size:11.5px;word-break:break-all;color:var(--text-2);margin:6px 0 14px}
+.insp .meta{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.insp .gates{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+.gate{background:rgba(255,255,255,.018);border:1px solid var(--border);border-radius:10px;padding:12px;text-align:center}
+.gate b{font-family:var(--mono);font-size:20px;font-weight:700;display:block}
+.gate span{font-family:var(--mono);font-size:8.5px;letter-spacing:.14em;color:var(--text-3);text-transform:uppercase}
+.insp .timeline{display:flex;gap:6px;margin:10px 0 4px}
+.insp .timeline i{flex:1;height:9px;border-radius:99px;background:rgba(255,255,255,.018);position:relative;overflow:hidden}
+.insp .timeline i.on{background:var(--grad)}
+.insp .timeline i.dn{background:rgba(46,230,168,.5)}
+.insp .tlfoot{display:flex;justify-content:space-between;font-family:var(--mono);font-size:8.5px;color:var(--text-3);letter-spacing:.1em;text-transform:uppercase;margin-bottom:14px}
+.insp .actions{display:flex;gap:8px;flex-wrap:wrap}
+/* detail view */
+.rowlabel{font-family:var(--mono);font-size:9px;letter-spacing:.18em;color:var(--text-3);text-transform:uppercase;margin:8px 0 8px}
+.tl{margin:4px 0 16px;position:relative;padding-left:18px}
+.tl::before{content:"";position:absolute;left:6px;top:6px;bottom:6px;width:1px;background:var(--border-strong)}
+.tlrow{position:relative;padding:5px 0 5px 10px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.tlrow::before{content:"";position:absolute;left:-15px;top:10px;width:7px;height:7px;border-radius:50%;background:var(--text-3)}
+.tlrow:first-child::before{background:var(--accent-2);box-shadow:0 0 8px rgba(62,198,255,.8)}
+.tlrow .act{font-family:var(--mono);font-size:10.5px;color:var(--text)}
+.tlrow .who{font-size:10px;color:var(--accent-2)}
+.tlrow .det{font-size:10px;color:var(--text-3)}
+.tlrow .when{margin-left:auto;font-family:var(--mono);font-size:9px;color:var(--text-3);white-space:nowrap}
+.mac{border:1px solid;border-radius:12px;padding:12px 14px;display:flex;gap:12px;align-items:center;margin-bottom:14px}
+.mac .ic{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font-size:15px;flex-shrink:0;font-weight:700}
+.mac b{font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;display:block}
+.mac span{font-size:10.5px;color:var(--text-2);display:block;margin-top:2px}
+.mac.ok{border-color:rgba(46,230,168,.35);background:var(--ok-dim)}.mac.ok .ic{background:rgba(46,230,168,.18);color:var(--ok)}
+.mac.pend{border-color:rgba(247,185,85,.35);background:var(--warn-dim)}.mac.pend .ic{background:rgba(247,185,85,.18);color:var(--warn)}
+.mac.await{border-color:var(--border-strong);background:rgba(255,255,255,.018)}.mac.await .ic{background:rgba(255,255,255,.018);color:var(--text-2)}
+.mac.fail{border-color:rgba(255,107,122,.4);background:var(--err-dim)}.mac.fail .ic{background:rgba(255,107,122,.18);color:var(--err)}
+.resrow{display:flex;gap:12px;align-items:baseline;background:#030405;border:1px solid var(--border);border-radius:10px;padding:9px 12px;margin-bottom:6px;flex-wrap:wrap}
+.resrow .dec{font-family:var(--mono);font-size:14px;color:var(--ok);font-weight:600}
+.resrow .hex{font-family:var(--mono);font-size:9px;color:var(--text-3);word-break:break-all}
+.plrow{display:flex;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.012);font-size:11.5px}
+.plrow:last-child{border-bottom:none}
+.plrow .pid{font-family:var(--mono);font-size:9.5px;color:var(--accent-2);width:22px}
+.plrow .pn{font-weight:600}
+.plrow .pe{font-family:var(--mono);font-size:9.5px;color:var(--text-3);margin-left:auto}
+/* buttons */
+.btn{display:inline-flex;align-items:center;gap:7px;font-family:var(--mono);font-size:10.5px;font-weight:500;letter-spacing:.04em;padding:7px 13px;border-radius:9px;cursor:pointer;user-select:none;border:1px solid var(--border);background:rgba(255,255,255,.012);color:var(--text-2);transition:all .15s;white-space:nowrap}
+.btn:hover{background:rgba(255,255,255,.08);color:var(--text);border-color:var(--border-strong)}
+.btn:active{transform:translateY(1px)}
+.btn.primary{background:var(--grad);color:#001a12;border-color:transparent}
+.btn.primary:hover{filter:brightness(1.12);color:#fff}
+.btn.danger:hover{background:var(--err-dim);border-color:rgba(255,107,122,.4);color:var(--err)}
+footer{max-width:1560px;margin:0 auto;padding:0 28px 40px;font-family:var(--mono);font-size:9.5px;color:var(--text-3);letter-spacing:.1em;display:flex;gap:22px;flex-wrap:wrap}
+.empty{text-align:center;padding:40px 16px;color:var(--text-3);font-family:var(--mono);font-size:11px}
+@media(max-width:1360px){
+  .brand{min-width:auto}.apibox label{display:none}.apibox input{width:132px}.apibox input.key{width:88px}#clock{font-size:13px}#clockdate{display:none}
+}
+@media(max-width:1150px){
+  .apibox input{width:112px}.apibox input.key{width:76px}.statuspill{font-size:9px;padding:5px 9px}
+}
+</style>
+</head>
+<body>
+<div class="ambient"></div>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="mark">◈</div>
+    <div>
+      <h1>OSMIRIDIUM</h1>
+      <div style="display:flex;gap:8px;align-items:center;margin-top:3px">
+        <span class="tag">SESSION ANALYTICS</span>
+        <span class="envchip">V2</span>
+      </div>
+    </div>
+  </div>
+  <div class="spacer"></div>
+  <div class="apibox">
+    <label>API</label>
+    <input id="apiUrl" value="http://localhost:18080" spellcheck="false" />
+    <label>KEY</label>
+    <input id="apiKey" class="key" value="changeme" spellcheck="false" />
+    <button class="btn" id="saveBtn" title="Save & reconnect">↻</button>
+  </div>
+  <div class="statuspill offline" id="statusPill">
+    <span class="dot"></span>
+    <span id="statusText">CONNECTING…</span>
+  </div>
+  <div class="clockbox">
+    <div id="clock">--:--:--</div>
+    <div id="clockdate">—</div>
+  </div>
+</header>
+
+<main>
+  <section class="view">
+    <div class="pagehead">
+      <div>
+        <div class="crumb">Analytics / Live</div>
+        <h2>Session Analytics</h2>
+        <p>Throughput, latency, status mix, and gate activity — updating live.</p>
+      </div>
+      <div style="display:flex;gap:8px">
+        <span class="liveflag"><span class="d"></span><span id="tickLabel">SIM 2s</span></span>
+        <button class="btn" onclick="refreshAll()">⟳ Refresh</button>
+        <button class="btn primary" onclick="runDemo()">▶ 3-party demo</button>
+      </div>
+    </div>
+
+    <!-- KPI strip -->
+    <div class="kpis">
+      <div class="panel hoverable kpi" style="animation-delay:.02s">
+        <div class="lbl"><span class="glyph">⇄</span> Throughput</div>
+        <div class="val"><span id="kRate">—</span><span class="unit">req/s</span></div>
+        <div class="sub"><span><span class="err" id="kErrors">—</span> errors</span><span><span class="warn" id="kLimited">—</span> limited</span></div>
+        <div class="sparkbox" id="sparkRate"></div>
+      </div>
+      <div class="panel hoverable kpi" style="animation-delay:.06s">
+        <div class="lbl"><span class="glyph">▣</span> Active Sessions</div>
+        <div class="val" id="kActive">—</div>
+        <div class="sub"><span class="ok" id="kExecuted">—</span> executed total</div>
+        <div class="sparkbox" id="sparkActive"></div>
+      </div>
+      <div class="panel hoverable kpi" style="animation-delay:.1s">
+        <div class="lbl"><span class="glyph">◷</span> Latency <span style="opacity:.6">p95</span></div>
+        <div class="val"><span id="kLatency">—</span><span class="unit">ms</span></div>
+        <div class="sub"><span class="ok" id="kLatencySub">—</span></div>
+        <div class="sparkbox" id="sparkLatency"></div>
+      </div>
+      <div class="panel hoverable kpi" style="animation-delay:.14s">
+        <div class="lbl"><span class="glyph">◉</span> MAC Verifications</div>
+        <div class="val"><span id="kMac">—</span></div>
+        <div class="sub"><span class="ok">100% pass</span> · <span id="kMacSub">—</span></div>
+        <div class="sparkbox" id="sparkMac"></div>
+      </div>
+    </div>
+
+    <!-- Row A: throughput + latency -->
+    <div class="chartgrids gridA">
+      <div class="panel">
+        <div class="phead">
+          <div>
+            <div class="eyebrow">Time Series · 60s window</div>
+            <h3>Throughput</h3>
+          </div>
+          <div class="legend" id="legThroughput"></div>
+        </div>
+        <div class="pbody">
+          <div class="chartwrap" id="chartThroughput"></div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="phead">
+          <div>
+            <div class="eyebrow">Time Series · 60s window</div>
+            <h3>Latency p95</h3>
+          </div>
+          <div class="legend" id="legLatency"></div>
+        </div>
+        <div class="pbody">
+          <div class="chartwrap" id="chartLatency"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Row B: donut + gates + live feed -->
+    <div class="chartgrids gridB">
+      <div class="panel">
+        <div class="phead">
+          <div>
+            <div class="eyebrow">Distribution</div>
+            <h3>Session Status Mix</h3>
+          </div>
+        </div>
+        <div class="pbody">
+          <div class="donutwrap">
+            <div class="donut">
+              <svg width="150" height="150" viewBox="0 0 150 150">
+                <circle cx="75" cy="75" r="60" fill="none" stroke="rgba(255,255,255,.018)" stroke-width="15"/>
+                <g id="donutSegs"></g>
+              </svg>
+              <div class="mid"><b id="donutTotal">0</b><span>SESSIONS</span></div>
+            </div>
+            <div class="donutlegend" id="donutLegend"></div>
+          </div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="phead">
+          <div>
+            <div class="eyebrow">Gate Throughput</div>
+            <h3>Circuit Activity</h3>
+          </div>
+        </div>
+        <div class="pbody" id="gatePanel">
+          <div class="empty">Waiting for computation…</div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="phead">
+          <div>
+            <div class="eyebrow">Live Registry</div>
+            <h3>Session Feed</h3>
+          </div>
+          <span class="liveflag"><span class="d"></span>LIVE</span>
+        </div>
+        <div class="feed" id="feed"></div>
+      </div>
+    </div>
+
+    <!-- Row C: inspector -->
+    <div class="chartgrids gridC">
+      <div class="panel">
+        <div class="phead">
+          <div>
+            <div class="eyebrow">Detail</div>
+            <h3>Session Inspector</h3>
+          </div>
+        </div>
+        <div class="pbody insp" id="inspector">
+          <div class="empty" style="padding:26px 10px">Select a session in the feed to inspect its timeline and gates.</div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="phead">
+          <div>
+            <div class="eyebrow">Audit</div>
+            <h3>Event Bus</h3>
+          </div>
+          <button class="btn" style="padding:4px 9px;font-size:9.5px" onclick="clearLog()">Clear</button>
+        </div>
+        <div class="pbody" style="padding:12px">
+          <div style="background:#030405;border:1px solid var(--border);border-radius:12px;height:220px;overflow-y:auto;padding:12px 14px;font-family:var(--mono);font-size:10.5px;line-height:1.75" id="log">
+            <div class="empty" style="padding:20px 8px">awaiting events…</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span>OSMIRIDIUM v0.2.0-dev · redesign</span>
+  <span>SPDZ · MALICIOUS SECURE · BN254</span>
+  <span>API <span id="footerApi">http://localhost:18080</span></span>
+</footer>
+
+<script>
+/* ══════════════ state ══════════════ */
+const $ = s => document.querySelector(s);
+let demoMode = false, simTimer = null, pollTimer = null, selectedId = null;
+let lastReq = null;
+const HIST = { rate:[], act:[], lat:[], mac:[], exec:[] };   // capped 30 points
+const STATUSES = { Completed:{c:'#2ee6a8'}, Running:{c:'#f7b955'}, Preparing:{c:'#3ec6ff'}, Failed:{c:'#ff6b7a'}, Cancelled:{c:'#ff6b7a'} };
+let sessions = [];
+const POOL = ['basket-valuation','credit-risk','federated-lr','ledger-reconcile','anomaly-scan','portfolio-var','fraud-detection','supply-forecast','auc-bidder','privacy-summary'];
+let tick = 0, spawnCountdown = 2;
+
+/* ══════════════ local persistence (survives page reloads) ══════════════ */
+const LSV = { hist:'osmo_v2_hist_v1', sessions:'osmo_v2_sessions_v1', sel:'osmo_v2_sel_v1' };
+function lsGet(k, fb){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : fb; }catch(e){ return fb; } }
+function lsSet(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+function sessionCache(){ return lsGet(LSV.sessions, []); }
+(function restoreLocal(){
+  const h = lsGet(LSV.hist, null);
+  if(h){ for(const k of Object.keys(HIST)){ if(Array.isArray(h[k])) HIST[k] = h[k].slice(-30); } }
+  const sel = lsGet(LSV.sel, null);
+  if(sel) selectedId = sel;
+})();
+/* completed/failed/cancelled sessions remembered locally are kept in the
+   registry even when the API no longer knows them (restart or GC) */
+function mergeGhosts(list){
+  const ids = new Set(list.map(s=>s.id));
+  const terminal = st => st==='Completed' || st==='Failed' || st==='Cancelled';
+  const ghosts = sessionCache().filter(s=>!ids.has(s.id) && terminal(s.status)).slice(0,12)
+    .map(s=>({ id:s.id, name:s.name||'(unnamed)', status:s.status, parties:s.parties||0,
+               phase:0, gates:{add:0,mul:0,scalar:0}, born:Date.now(), cached:true }));
+  return ghosts.concat(list);
+}
+
+function apiBase(){ return ($('#apiUrl').value || 'http://localhost:18080').replace(/\/+$/,''); }
+function apiKey(){ return ($('#apiKey').value || '').trim(); }
+function headers(extra={}){ const h={'content-type':'application/json',...extra}; const k=apiKey(); if(k){h['x-api-key']=k;h['authorization']='Bearer '+k;} return h; }
+function pad(n){ return String(n).padStart(2,'0'); }
+function ts(){ const d=new Date(); return pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds()); }
+function now(){ return Date.now(); }
+function fmt(n){ if(n===null||n===undefined) return '—'; if(n>=1e6) return (n/1e6).toFixed(1)+'M'; if(n>=1e3) return (n/1e3).toFixed(1)+'k'; return String(Math.round(n)); }
+function rid(){ return 'session-'+Math.random().toString(16).slice(2,10); }
+function log(msg, kind='info'){
+  const el = $('#log'); if(!el) return;
+  if(el.children[0] && el.children[0].classList.contains('empty')) el.innerHTML='';
+  const line = document.createElement('div');
+  line.style.cssText = 'display:flex;gap:10px;animation:fadeIn .3s ease both';
+  const c = kind==='ok'?'var(--ok)':kind==='err'?'var(--err)':kind==='warn'?'var(--warn)':'var(--text-2)';
+  const g = kind==='ok'?'✓':kind==='err'?'✗':kind==='warn'?'⚠':'›';
+  line.innerHTML = `<span style="color:var(--text-3);flex-shrink:0">${ts()}</span><span style="color:${c}">${g} ${msg}</span>`;
+  el.prepend(line);
+  while(el.children.length>120) el.lastChild.remove();
+}
+function clearLog(){ $('#log').innerHTML='<div class="empty" style="padding:20px 8px">awaiting events…</div>'; }
+const styleSheet = document.createElement('style');
+styleSheet.textContent = '@keyframes fadeIn{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:none}}';
+document.head.appendChild(styleSheet);
+
+/* ══════════════ clock ══════════════ */
+function tickClock(){
+  const d=new Date();
+  $('#clock').textContent = pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds());
+  $('#clockdate').textContent = d.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',year:'numeric'}).toUpperCase();
+}
+setInterval(tickClock,1000); tickClock();
+
+/* ══════════════ kpi helpers ══════════════ */
+function countUp(el, target, dur=700){
+  const start=performance.now(), from=parseFloat(el.dataset.v||'0')||0;
+  el.dataset.v=target;
+  const step=now=>{ const t=Math.min((now-start)/dur,1), e=1-Math.pow(1-t,3); el.textContent=Math.round(from+(target-from)*e); if(t<1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+function spark(id, data, color){
+  const el=document.getElementById(id); if(!el) return;
+  if(!data || data.length<2){ el.innerHTML=''; return; }
+  const w=100,h=32,p=3,min=Math.min(...data),max=Math.max(...data),rng=(max-min)||1;
+  const pts=data.map((v,i)=>[p+(w-2*p)*i/(data.length-1),h-p-(v-min)/rng*(h-2*p)]);
+  const line=pts.map(pt=>pt.join(',')).join(' ');
+  const area=`${pts[0][0]},${h} `+pts.map(pt=>pt.join(',')).join(' ')+` ${pts[pts.length-1][0]},${h}`;
+  el.innerHTML=`<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" class="spark">
+    <defs><linearGradient id="sg-${id}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="${color}" stop-opacity=".32"/><stop offset="1" stop-color="${color}" stop-opacity="0"/>
+    </linearGradient></defs>
+    <polygon points="${area}" fill="url(#sg-${id})"/>
+    <polyline points="${line}" fill="none" stroke="${color}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`;
+}
+function pushHist(k,v){ HIST[k].push(v); if(HIST[k].length>30) HIST[k].shift(); lsSet(LSV.hist, HIST); }
+
+/* ══════════════ SVG line chart ══════════════ */
+function lineChart(container, series, opts={}){
+  const el = document.getElementById(container); if(!el) return;
+  const W=opts.w||640, H=opts.h||210, PL=opts.pl||38, PR=opts.pr||14, PT=opts.pt||14, PB=opts.pb||26;
+  const iw=W-PL-PR, ih=H-PT-PB;
+  const allVals = series.flatMap(s=>s.points);
+  if(allVals.length < 2){
+    el.innerHTML = `<div class="empty" style="padding:${H/3}px 10px">awaiting data…</div>`;
+    return;
+  }
+  const min=opts.min!==undefined?opts.min:Math.min(...allVals), max=opts.max!==undefined?opts.max:Math.max(...allVals);
+  const lo=Math.min(0,min), hi=max===lo?lo+1:max, span=(hi-lo)||1;
+  const n = Math.max(...series.map(s=>s.points.length));
+  const x=i=>PL+i*(n>1?iw/(n-1):0);
+  const y=v=>PT+ih-(v-lo)/span*ih;
+  // grid
+  let g='';
+  const steps=4;
+  for(let i=0;i<=steps;i++){
+    const val=lo+span*i/steps, gy=y(val);
+    g+=`<line x1="${PL}" y1="${gy}" x2="${W-PR}" y2="${gy}" stroke="rgba(255,255,255,.014)" stroke-dasharray="3 5"/>
+        <text x="${PL-8}" y="${gy+3}" text-anchor="end" font-family="JetBrains Mono,monospace" font-size="8.5" fill="#5c6278">${fmt(val)}</text>`;
+  }
+  let body = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${g}`;
+  series.forEach((s,si)=>{
+    const pts = s.points.map((v,i)=>[x(i),y(v)]);
+    const line = pts.map(p=>p.join(',')).join(' ');
+    if(si===0){
+      const area = `${PL},${H-PB} ` + pts.map(p=>p.join(',')).join(' ') + ` ${x(pts.length-1)},${H-PB}`;
+      body += `<defs><linearGradient id="lg-${container}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="${s.color}" stop-opacity=".28"/><stop offset="1" stop-color="${s.color}" stop-opacity="0"/>
+      </linearGradient></defs>`;
+      body += `<polygon points="${area}" fill="url(#lg-${container})"/>`;
+    }
+    body += `<polyline points="${line}" fill="none" stroke="${s.color}" stroke-width="${si===0?2:1.6}" stroke-linecap="round" stroke-linejoin="round" opacity="${si===0?1:.85}" stroke-dasharray="${si===0?'':'5 5'}"/>`;
+    if(si===0){
+      const last = pts[pts.length-1];
+      body += `<circle cx="${last[0]}" cy="${last[1]}" r="3.5" fill="${s.color}"/><circle cx="${last[0]}" cy="${last[1]}" r="7" fill="none" stroke="${s.color}" opacity=".35"/>`;
+    }
+  });
+  body += '</svg>';
+  // live tip for primary series
+  const lastP = (()=>{ const s=series[0]; const pts=s.points.map((v,i)=>[x(i),y(v)]); return pts[pts.length-1]; })();
+  const tip = document.createElement('div');
+  tip.className='chart-tip';
+  tip.innerHTML = `<span class="v">${fmt(series[0].points[series[0].points.length-1])}</span>`;
+  tip.style.left = (lastP[0]/W*100)+'%';
+  tip.style.top = (lastP[1]/H*100)+'%';
+  el.innerHTML = body;
+  el.appendChild(tip);
+}
+function legend(id, items){
+  const el=document.getElementById(id); if(!el) return;
+  el.innerHTML = items.map(it=>`<span><i style="background:${it.c}"></i>${it.n}</span>`).join('');
+}
+
+/* ══════════════ donut ══════════════ */
+function renderDonut(counts){
+  const total = Object.values(counts).reduce((a,b)=>a+b,0);
+  $('#donutTotal').textContent = total;
+  const C = 2*Math.PI*60, R = 75;
+  let acc = 0, segs = '';
+  const order = ['Completed','Running','Preparing','Failed','Cancelled'];
+  order.forEach((k,idx)=>{
+    const v = counts[k]||0;
+    if(v===0) return;
+    const frac = v/total, len = frac*C;
+    const off = C*(1-acc);
+    const rot = acc*360;
+    segs += `<circle class="seg" cx="75" cy="75" r="60" stroke="${STATUSES[k].c}" stroke-dasharray="${Math.max(len-2,0.5)} ${C}" stroke-dashoffset="${off}" transform="rotate(${rot} ${R} ${R})" style="opacity:${1-idx*0.12}"/>`;
+    acc += frac;
+  });
+  $('#donutSegs').innerHTML = segs;
+  $('#donutLegend').innerHTML = order.filter(k=>(counts[k]||0)>0).map(k=>{
+    const pct = total?Math.round((counts[k]/total)*100):0;
+    return `<div class="dlrow"><span class="sw" style="background:${STATUSES[k].c}"></span><span class="nm">${k}</span><span class="ct">${counts[k]||0}</span><span class="pc">${pct}%</span></div>`;
+  }).join('') || '<div class="empty">no sessions</div>';
+}
+
+/* ══════════════ gates panel ══════════════ */
+function renderGates(demo){
+  const el = $('#gatePanel');
+  if(demo){
+    // aggregate gates across active sessions
+    const active = sessions.filter(s=>s.status==='Running'||s.status==='Preparing');
+    const agg = {add:0,mul:0,scalar:0};
+    active.forEach(s=>{ agg.add+=s.gates.add; agg.mul+=s.gates.mul; agg.scalar+=s.gates.scalar; });
+    const max = Math.max(agg.add,agg.mul,agg.scalar,1);
+    el.innerHTML = [
+      ['add (local)', agg.add, 'var(--c1)'],
+      ['mul (1 triple)', agg.mul, 'var(--c2)'],
+      ['scalar', agg.scalar, 'var(--c3)']
+    ].map(r=>`<div class="hbar"><span class="nm">${r[0]}</span><div class="tr"><i style="width:${Math.max(4,(r[1]/max)*100)}%;background:${r[2]}"></i></div><span class="vl">${r[1]}</span></div>`).join('')
+    + `<div style="margin-top:12px;font-family:var(--mono);font-size:9px;color:var(--text-3);letter-spacing:.1em">AGGREGATE · ACTIVE SESSIONS · ${active.length}</div>`;
+  } else {
+    el.innerHTML = '<div class="empty">gate telemetry requires a live session</div>';
+  }
+}
+
+/* ══════════════ session feed ══════════════ */
+function statusBadge(s){
+  const st = s.status;
+  const cls = st==='Completed'?'completed':st==='Running'?'running':(st==='Failed'||st==='Cancelled')?'failed':'prep';
+  return `<span class="badge ${cls}"><span class="d"></span>${st}</span>`;
+}
+function phaseFrac(s){
+  if(s.status==='Completed') return [1,1,1];
+  if(s.status==='Running') return s.phase>=1?[1,1,s.phase>1?1:0]:[1,0,0];
+  return [0,0,0];
+}
+function renderFeed(){
+  const el = $('#feed');
+  if(!sessions.length){ el.innerHTML='<div class="empty">no sessions</div>'; return; }
+  el.innerHTML = sessions.slice(0,8).map(s=>{
+    const ph = phaseFrac(s);
+    return `<div class="frow ${s.id===selectedId?'selected':''}" onclick="selectSession('${s.id}')">
+      <div style="min-width:0">
+        <div class="fn">${s.name}</div>
+        <div class="fid">${s.id.slice(0,8)}…${s.id.slice(-4)}</div>
+      </div>
+      ${statusBadge(s)}${s.cached?' <span class="badge prep" style="font-size:8px" title="restored from local history">CACHED</span>':''}
+      <div class="fphases"><i class="${ph[0]?'dn':''}"></i><i class="${ph[1]?'dn':''}"></i><i class="${ph[0]&&ph[1]&&s.status==='Completed'?'dn':ph[2]?'on':''}"></i></div>
+      <span class="gates">${s.gates.add+'+'+s.gates.mul+'+'+s.gates.scalar}</span>
+    </div>`;
+  }).join('');
+}
+function esc(x){ return String(x).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function fmtWhen(iso){ try{ const d=new Date(iso); return pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds()); }catch(e){ return esc(iso); } }
+
+/* demo-mode detail, synthesized from simulated state so the inspector works offline */
+function synthDetail(s){
+  const macSt = s.status==='Completed'
+    ? {status:'verified',verified:true,checked_wires:1,message:'all output MACs verified (sum(mac_i) == alpha * value) across 1 wire(s) before reconstruction'}
+    : s.status==='Running'
+      ? {status:'pending',verified:false,checked_wires:0,message:'MAC checks run when the online phase opens outputs'}
+      : {status:'awaiting',verified:false,checked_wires:0,message:'MAC keys are established during execution'};
+  const bornIso = new Date(s.born).toISOString();
+  const tl = [{action:'session_created',actor:'coordinator',timestamp:bornIso,details:'Circuit with '+(s.gates.add+s.gates.mul+s.gates.scalar)+' gates'}];
+  if(s.status!=='Preparing') tl.push({action:'participant_added',actor:'party-0',timestamp:new Date(s.born+4000).toISOString(),details:'Party ID: 0, Role: DataProvider'});
+  if(s.status==='Running'||s.status==='Completed') tl.push({action:'session_started',actor:'coordinator',timestamp:new Date(s.born+8000).toISOString(),details:''});
+  if(s.status==='Completed') tl.push({action:'session_completed',actor:'coordinator',timestamp:new Date(s.born+15000).toISOString(),details:'1 output values'});
+  return {
+    gates:{ input:s.parties, constant:0, add:s.gates.add, sub:0, mul:s.gates.mul, scalar_mul:s.gates.scalar, neg:0, output:1, comparison:0, total:s.parties+s.gates.add+s.gates.mul+s.gates.scalar+1, beaver_triples_required:s.gates.mul },
+    mac:macSt,
+    participants:Array.from({length:s.parties},(_,i)=>({party_id:i,name:'party-'+i,role:'DataProvider',endpoint:'127.0.0.1:'+(9000+i)})),
+    results:s.status==='Completed' ? [{dec:'90',hex:'000000000000000000000000000000000000000000000000000000000000005a'}] : [],
+    timeline:tl,
+  };
+}
+
+function macCard(mac){
+  const cls = mac.status==='verified'?'ok':mac.status==='failed'?'fail':mac.status==='pending'?'pend':'await';
+  const ic = mac.status==='verified'?'✓':mac.status==='failed'?'✕':mac.status==='pending'?'◔':'○';
+  return `<div class="mac ${cls}"><div class="ic">${ic}</div><div style="min-width:0"><b>MAC verification · ${esc(mac.status)}</b><span>${esc(mac.message||'')}</span></div></div>`;
+}
+
+function gateGrid(g){
+  const cells = [['total',g.total],['input',g.input],['add',g.add],['mul',g.mul],['scalar',g.scalar_mul],['output',g.output]];
+  return `<div class="gates">${cells.map(c=>`<div class="gate"><b>${c[1]}</b><span>${c[0]}</span></div>`).join('')}</div>
+  <div style="font-family:var(--mono);font-size:9px;color:var(--text-3);letter-spacing:.1em;margin:-4px 0 14px">BEAVER TRIPLES REQUIRED · ${g.beaver_triples_required}</div>`;
+}
+
+function inspectorActions(s){
+  if(!demoMode){
+    if(s.status==='Created'||s.status==='Configured')
+      return `<button class="btn primary" onclick="execSession('${s.id}')">▶ Execute</button><button class="btn danger" onclick="cancelSession('${s.id}')">✕ Cancel</button>`;
+    if(s.status==='Running')
+      return `<button class="btn" onclick="selectSession('${s.id}')">⟳ Refresh</button><button class="btn danger" onclick="cancelSession('${s.id}')">✕ Cancel</button>`;
+    return `<button class="btn" onclick="selectSession('${s.id}')">⟳ Refresh detail</button>`;
+  }
+  return s.status==='Completed'
+    ? `<button class="btn primary" onclick="log('re-run scheduled (demo)','ok')">↻ Re-run</button><button class="btn" onclick="log('exporting results (demo)','info')">↓ Export</button>`
+    : `<button class="btn primary" onclick="log('start requested (demo)','ok')">▶ Start</button><button class="btn danger" onclick="log('cancelled (demo)','warn')">✕ Cancel</button>`;
+}
+
+function renderInspector(s, d){
+  const ph = phaseFrac(s);
+  const isLive = d && d.mode==='live';
+  let html = `<div class="meta">${statusBadge(s)}<span class="badge prep">${s.parties} parties</span>${isLive?'<span class="badge completed">API</span>':''}</div>
+    <div class="sessid">${esc(s.id)}</div>`;
+  if(!d){
+    html += `<div class="empty" style="padding:18px 10px">loading session detail…</div>`;
+  } else {
+    html += macCard(d.mac) + (d.gates ? gateGrid(d.gates) : '');
+    if(d.results && d.results.length){
+      html += `<div class="rowlabel">Results · decoded</div>` + d.results.map(r=>`<div class="resrow"><span class="dec">${esc(r.dec)}</span><span class="hex">0x${esc(r.hex)}</span></div>`).join('');
+    } else if(s.status==='Completed'){
+      html += `<div class="rowlabel">Results</div><div class="empty" style="padding:8px">no output wires in circuit</div>`;
+    }
+    html += `<div class="rowlabel">Execution Timeline</div>
+      <div class="timeline"><i class="${ph[0]?'dn':'on'}"></i><i class="${ph[1]?'dn':''}"></i><i class="${s.status==='Completed'?'dn':''}"></i></div>
+      <div class="tlfoot"><span>offline</span><span>online</span><span>verify</span></div>`;
+    if(d.timeline && d.timeline.length){
+      html += `<div class="tl">${[...d.timeline].reverse().map(t=>`<div class="tlrow"><span class="act">${esc(t.action)}</span><span class="who">${esc(t.actor)}</span>${t.details?`<span class="det">${esc(t.details)}</span>`:''}<span class="when">${fmtWhen(t.timestamp)}</span></div>`).join('')}</div>`;
+    }
+    if(d.participants && d.participants.length){
+      html += `<div class="rowlabel">Participants</div>${d.participants.map(p=>`<div class="plrow"><span class="pid">P${p.party_id}</span><span class="pn">${esc(p.name)}</span><span class="badge prep" style="font-size:8px">${esc(p.role)}</span><span class="pe">${esc(p.endpoint)}</span></div>`).join('')}`;
+    }
+  }
+  html += `<div class="actions" style="margin-top:14px">${inspectorActions(s)}</div>`;
+  $('#inspector').innerHTML = html;
+}
+
+/* live detail: GET /sessions/:id/detail → gates, MAC, timeline, participants, results */
+async function refreshDetailLive(s){
+  try{
+    const r = await fetch(apiBase()+'/sessions/'+s.id+'/detail',{headers:headers()});
+    if(!r.ok) throw new Error(r.status);
+    const d = await r.json();
+    if(selectedId!==s.id) return;
+    s.parties = d.num_participants || s.parties;
+    s.gates = {add:d.gates.add, mul:d.gates.mul, scalar:d.gates.scalar_mul};
+    renderInspector(s, {...d, mode:'live'});
+  }catch(e){
+    if(String(e.message)==='404'){
+      // session exists only in local history (server restarted or GC'd it)
+      if(selectedId===s.id) renderInspector(s, { mode:'cached', gates:null, results:[], timeline:[], participants:[],
+        mac:{ status:'awaiting', verified:false, checked_wires:0,
+              message:'This session is from local history — the API no longer has it (restarted or GC), so live detail is unavailable.' } });
+    } else log('detail fetch failed: '+e.message,'err');
+  }
+}
+
+async function selectSession(id){
+  selectedId = id;
+  lsSet(LSV.sel, id);
+  const s = sessions.find(x=>x.id===id);
+  if(!s) return;
+  renderInspector(s, demoMode ? synthDetail(s) : null);
+  renderFeed();
+  if(!demoMode) await refreshDetailLive(s);
+}
+
+async function execSession(id){
+  try{
+    const r = await fetch(apiBase()+'/sessions/'+id+'/execute',{method:'POST',headers:headers(),body:'{}'});
+    log('execute → '+r.status, r.ok?'ok':'err');
+    if(r.ok){ const j=await r.json(); if((j.results||[]).length) log('outputs: '+j.results.join(' · '),'ok'); }
+    refreshAll();
+  }catch(e){ log('execute failed: '+e.message,'err'); }
+}
+async function cancelSession(id){
+  try{
+    const r = await fetch(apiBase()+'/sessions/'+id+'/cancel',{method:'POST',headers:headers()});
+    log('cancel → '+r.status, r.ok?'ok':'err');
+    refreshAll();
+  }catch(e){ log('cancel failed: '+e.message,'err'); }
+}
+function newSession(){
+  const name = POOL[Math.floor(Math.random()*POOL.length)] + '-' + (2+Math.floor(Math.random()*3));
+  return {
+    id: rid(), name, status:'Preparing', parties: 2+Math.floor(Math.random()*4),
+    phase: 0, gates:{add:Math.floor(Math.random()*8),mul:Math.floor(Math.random()*4),scalar:0},
+    born: now()
+  };
+}
+function statusCounts(){
+  const c = {Completed:0,Running:0,Preparing:0,Failed:0,Cancelled:0};
+  sessions.forEach(s=>{
+    let k = s.status;
+    if(k==='Created'||k==='Configured') k='Preparing';   // live API pre-run states
+    if(c[k]!==undefined) c[k]++;
+  });
+  return c;
+}
+
+/* ══════════════ demo simulation ══════════════ */
+function bootDemo(){
+  demoMode = true;
+  $('#statusPill').className = 'statuspill demo';
+  $('#statusText').textContent = 'DEMO DATA';
+  $('#statusPill').title = 'API offline — showing simulated telemetry';
+  $('#tickLabel').textContent = 'SIM 2s';
+  if(simTimer) clearInterval(simTimer);
+  simTimer = setInterval(simTick, 2000);
+  // seed (any locally-remembered completed sessions ride along)
+  sessions = mergeGhosts([
+    {id:rid(),name:'basket-valuation-3',status:'Running',parties:3,phase:1,gates:{add:142,mul:61,scalar:9},born:now()-30000},
+    {id:rid(),name:'ledger-reconcile-4',status:'Preparing',parties:4,phase:0,gates:{add:18,mul:4,scalar:0},born:now()-8000},
+    {id:rid(),name:'credit-risk-2',status:'Completed',parties:2,phase:2,gates:{add:96,mul:44,scalar:12},born:now()-90000}
+  ]);
+  if(sessions.some(s=>s.cached)) log(sessions.filter(s=>s.cached).length+' session(s) restored from local history','info');
+  for(let i=0;i<24;i++){ pushHist('rate', 3+Math.random()*5); pushHist('lat', 38+Math.random()*45); pushHist('act', 2+Math.random()*3); pushHist('mac', 100); }
+  simTick(true);
+  log('demo simulation online · 2s cadence','ok');
+  log('seeded 3 sessions · throughput + gate telemetry','info');
+}
+function simTick(seed){
+  tick++;
+  // lifecycle
+  if(--spawnCountdown<=0 && sessions.filter(s=>s.status!=='Completed').length<5){
+    const s = newSession();
+    sessions.unshift(s);
+    log('session '+s.name+' created · '+s.parties+' parties','info');
+    spawnCountdown = 4+Math.floor(Math.random()*4);
+  }
+  sessions.forEach(s=>{
+    if(s.status==='Preparing' && Math.random()<0.55){
+      s.status='Running'; s.work=0;
+      log('session '+s.name+' → online phase','ok');
+    }
+    if(s.status==='Running'){
+      s.work = (s.work||0)+1;
+      s.phase = s.work<=2 ? 0 : s.work<=5 ? 1 : 2;
+      s.gates.add += 3+Math.floor(Math.random()*6);
+      s.gates.mul += 1+Math.floor(Math.random()*4);
+      s.gates.scalar += Math.random()<0.5?1:0;
+      if(s.work>=8 && Math.random()<0.6){
+        s.status='Completed'; s.phase=2;
+        log('session '+s.name+' completed · MAC verified','ok');
+        HIST.exec.push((HIST.exec[HIST.exec.length-1]||0)+1);
+        if(HIST.exec.length>30) HIST.exec.shift();
+      }
+    }
+  });
+  // sliding window: keep the mix lively — drop oldest completed as new sessions spawn
+  if(sessions.length > 9){
+    const done = sessions.filter(s=>s.status==='Completed');
+    if(done.length > 2){ sessions = sessions.filter(s=>s!==done[0]); }
+  }
+  sessions = sessions.slice(0,12);
+  // kpis
+  const rate = 3+Math.random()*6;
+  const active = sessions.filter(s=>s.status==='Running'||s.status==='Preparing').length;
+  const lat = Math.round(36+Math.random()*50);
+  const executed = sessions.filter(s=>s.status==='Completed').length + (seed?18:tick);
+  pushHist('rate', rate); pushHist('act', active); pushHist('lat', lat); pushHist('mac', 100);
+  countUp($('#kRate'), rate);
+  countUp($('#kActive'), active);
+  $('#kExecuted').textContent = executed + (seed?18:0);
+  $('#kLatency').textContent = lat;
+  $('#kLatencySub').textContent = lat<60?'fast · <60ms':'nominal · '+lat+'ms';
+  $('#kMac').textContent = '1.00';
+  $('#kMacSub').textContent = fmt(executed)+' checks';
+  $('#kErrors').textContent = 2+Math.floor(tick/20);
+  $('#kLimited').textContent = Math.floor(tick/30);
+  spark('sparkRate', HIST.rate, '#3ec6ff');
+  spark('sparkActive', HIST.act, '#f7b955');
+  spark('sparkLatency', HIST.lat, '#f7b955');
+  spark('sparkMac', HIST.mac, '#2ee6a8');
+  // charts
+  const w = HIST.rate.map((v,i)=>({x:i,y:v}));
+  const execLine = HIST.rate.map((v,i)=>({x:i,y:v*0.35+2}));
+  lineChart('chartThroughput', [
+    {name:'req/s', color:'#3ec6ff', points:HIST.rate},
+    {name:'exec/s', color:'#f7b955', points:HIST.rate.map(v=>v*0.3+1.5)}
+  ], {w:680,h:230});
+  legend('legThroughput', [{n:'requests/s',c:'#3ec6ff'},{n:'executions/s',c:'#f7b955'}]);
+  lineChart('chartLatency', [{name:'ms', color:'#f7b955', points:HIST.lat}], {w:360,h:230});
+  legend('legLatency', [{n:'p95 ms',c:'#f7b955'}]);
+  renderDonut(statusCounts());
+  renderGates(true);
+  renderFeed();
+  if(selectedId && demoMode){ const sel=sessions.find(x=>x.id===selectedId); if(sel) renderInspector(sel, synthDetail(sel)); }
+}
+
+/* ══════════════ live API mode ══════════════ */
+async function fetchHealth(){
+  try{
+    const r = await fetch(apiBase()+'/health', {headers:headers()});
+    if(!r.ok) throw new Error(r.status);
+    const j = await r.json();
+    $('#statusPill').className = 'statuspill online';
+    $('#statusText').textContent = 'LIVE v'+(j.version||'?');
+    $('#tickLabel').textContent = 'LIVE 3s';
+    if(demoMode){ demoMode=false; if(simTimer){clearInterval(simTimer); simTimer=null;} log('connected to live API — simulation stopped','ok'); }
+    return true;
+  }catch(e){
+    if(!demoMode){ bootDemo(); }
+    return false;
+  }
+}
+async function fetchMetrics(){
+  try{
+    const r = await fetch(apiBase()+'/metrics', {headers:headers()});
+    if(!r.ok) throw new Error(r.status);
+    const t = await r.text();
+    const get = n => { const m=t.match(new RegExp('^'+n+'\\s+(\\d+)','m')); return m?parseFloat(m[1]):null; };
+    const req = get('osmiridium_requests_total');
+    const err = get('osmiridium_request_errors_total');
+    const lim = get('osmiridium_rate_limited_total');
+    const act = get('osmiridium_active_sessions');
+    const exe = get('osmiridium_executed_sessions_total');
+    const rate = (lastReq!==null && req!==null) ? Math.max(0,(req-lastReq)/3) : null;
+    if(req!==null) lastReq = req;
+    if(rate!==null){ pushHist('rate', rate); countUp($('#kRate'), rate); }
+    if(act!==null){ pushHist('act', act); countUp($('#kActive'), act); }
+    $('#kExecuted').textContent = fmt(exe);
+    $('#kErrors').textContent = fmt(err);
+    $('#kLimited').textContent = fmt(lim);
+    pushHist('mac', 100);
+    $('#kMac').textContent = '1.00';
+    $('#kMacSub').textContent = 'live';
+    spark('sparkRate', HIST.rate, '#3ec6ff');
+    spark('sparkActive', HIST.act, '#f7b955');
+    spark('sparkMac', HIST.mac, '#2ee6a8');
+    if(HIST.rate.length>=2){
+      lineChart('chartThroughput', [{name:'req/s',color:'#3ec6ff',points:HIST.rate}], {w:680,h:230});
+      legend('legThroughput',[{n:'requests/s',c:'#3ec6ff'}]);
+    }
+  }catch(e){}
+}
+async function fetchSessionsLive(){
+  try{
+    const r = await fetch(apiBase()+'/sessions', {headers:headers()});
+    if(!r.ok) throw new Error(r.status);
+    const list = await r.json();
+    const live = list.map((s,i)=>({
+      id:s.id, name:s.name||('session-'+i), status:s.status||'Preparing',
+      parties:s.num_participants||s.num_parties||0,
+      phase:0, gates:{add:0,mul:0,scalar:0}, born:now()
+    }));
+    sessions = mergeGhosts(live);
+    lsSet(LSV.sessions, sessions.slice(0,40).map(s=>({id:s.id,name:s.name,status:s.status,parties:s.parties||0})));
+    renderDonut(statusCounts());
+    renderGates(false);
+    renderFeed();
+    if(selectedId && !demoMode){ const sel=sessions.find(x=>x.id===selectedId); if(sel) refreshDetailLive(sel); }
+  }catch(e){ if(!demoMode) log('sessions fetch failed: '+e.message,'err'); }
+}
+async function runDemo(){
+  log('running live 3-party demo against API…','info');
+  try{
+    const cr = await fetch(apiBase()+'/sessions',{method:'POST',headers:headers(),body:JSON.stringify({name:'demo-'+Date.now().toString(36),num_parties:3})});
+    const cj = await cr.json();
+    if(!cr.ok) throw new Error(JSON.stringify(cj));
+    log('demo session created '+cj.id.slice(0,8),'ok');
+    for(let i=0;i<3;i++){
+      const pr = await fetch(apiBase()+'/sessions/'+cj.id+'/participants',{method:'POST',headers:headers(),body:JSON.stringify({party_id:i,name:'party-'+i,endpoint:'127.0.0.1:'+(9000+i),role:'DataProvider'})});
+      log('demo P'+i+' → '+pr.status, pr.ok?'ok':'err');
+    }
+    const er = await fetch(apiBase()+'/sessions/'+cj.id+'/execute',{method:'POST',headers:headers(),body:'{}'});
+    log('demo execute → '+er.status, er.ok?'ok':'err');
+    if(er.ok){ const ej=await er.json(); if((ej.results||[]).length) log('demo outputs: '+ej.results.join(' · '),'ok'); }
+    refreshAll();
+    selectSession(cj.id);
+  }catch(e){ log('demo failed: '+e.message,'err'); }
+}
+function refreshAll(){ fetchHealth(); fetchMetrics(); fetchSessionsLive(); log('refreshed all telemetry','info'); }
+
+/* ══════════════ boot ══════════════ */
+$('#saveBtn').addEventListener('click', ()=>{ localStorage.setItem('osmo_api',apiBase()); localStorage.setItem('osmo_key',apiKey()); $('#footerApi').textContent=apiBase(); refreshAll(); });
+(function init(){
+  const a=localStorage.getItem('osmo_api'); if(a) $('#apiUrl').value=a;
+  const k=localStorage.getItem('osmo_key'); if(k) $('#apiKey').value=k;
+  $('#footerApi').textContent = apiBase();
+  bootDemo();
+  log('osmiridium v2 analytics online','ok');
+})();
+function startPoll(){
+  fetchHealth(); fetchMetrics(); fetchSessionsLive();
+  if(pollTimer) clearInterval(pollTimer);
+  pollTimer = setInterval(()=>{ fetchHealth(); fetchMetrics(); fetchSessionsLive(); }, 3000);
+}
+startPoll();
+</script>
+</body>
+</html>

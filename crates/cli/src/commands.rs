@@ -326,12 +326,18 @@ pub fn keygen(parties: usize) -> Result<()> {
 
 /// Verification daemon (REST + gRPC) with TLS options.
 ///
+/// Invoked as `osmiridium verify` or its alias `osmiridium serve`.
+///
 /// TLS can be enabled via CLI flags `--tls-cert`/`--tls-key`/`--tls-ca` or via
 /// environment variables `OSMOSMPC_TLS_CERT`/`OSMOSMPC_TLS_KEY`/`OSMOSMPC_TLS_CA`.
 /// Setting `OSMOSMPC_TLS_ENABLED=true` without explicit cert paths will attempt
 /// to load certs from `OSMOSMPC_CERT_DIR` (defaults to `./data/certs`). When TLS
 /// is enabled the daemon validates that cert/key files exist before starting;
 /// otherwise it runs plaintext (documented in `docs/design/threat-model.md` G-1).
+///
+/// Startup emits actionable warnings when insecure defaults are detected
+/// (default API key, plaintext on non-loopback, ephemeral storage, open
+/// `/metrics`) so hurried deploys fail safe. See `docs/troubleshooting.md`.
 pub async fn verify(
     addr: &str,
     port: u16,
@@ -400,6 +406,37 @@ pub async fn verify(
     } else if tls_enabled_env {
         anyhow::bail!(
             "OSMOSMPC_TLS_ENABLED=true but no TLS cert/key found; provide --tls-cert/--tls-key or OSMOSMPC_TLS_CERT/OSMOSMPC_TLS_KEY or place certs in OSMOSMPC_CERT_DIR"
+        );
+    }
+
+    // Hardened-defaults warnings: make the safe path obvious without breaking
+    // existing automation that relies on current defaults.
+    match std::env::var("OSMOSMPC_API_KEY") {
+        Ok(k) if !k.is_empty() && k != "changeme" => {}
+        _ => {
+            tracing::warn!(
+                "OSMOSMPC_API_KEY is unset or 'changeme': set a random key, e.g. OSMOSMPC_API_KEY=$(openssl rand -hex 32). See docs/troubleshooting.md#auth"
+            );
+        }
+    }
+    let tls_ready = tls_cert_eff.is_some() && tls_key_eff.is_some();
+    if !tls_ready {
+        if addr == "0.0.0.0" {
+            tracing::warn!(
+                "Serving plaintext inter-party/API traffic on 0.0.0.0 (TLS not configured). Bind to 127.0.0.1 for local dev or set --tls-cert/--tls-key (OSMOSMPC_TLS_*). Without TLS run inside a trusted network. See docs/design/threat-model.md G-1"
+            );
+        } else {
+            tracing::warn!(
+                "TLS not configured: running plaintext. For non-local traffic enable TLS via --tls-cert/--tls-key or OSMOSMPC_TLS_ENABLED=true"
+            );
+        }
+        tracing::warn!(
+            "`/metrics` is auth-exempt by Prometheus convention: firewall it internally, do not expose publicly"
+        );
+    }
+    if std::env::var("OSMOSMPC_DATA_DIR").is_err() {
+        tracing::warn!(
+            "OSMOSMPC_DATA_DIR unset: sessions are in-memory only and lost on restart. Set OSMOSMPC_DATA_DIR=/path/to/sessions for persistence"
         );
     }
 

@@ -281,7 +281,14 @@ impl OnlinePhase {
     fn local_add(a: &AuthenticatedShare, b: &AuthenticatedShare) -> AuthenticatedShare {
         let share = a.share + b.share;
         let mac = a.mac.mac + b.mac.mac;
-        let key_share = a.mac.key_share + b.mac.key_share;
+        // A party's MAC-key share is INVARIANT under local operations: each
+        // party holds one share alpha_i of the global MAC key, and adding two
+        // of its own wires keeps that same alpha_i. (MACs compose
+        // homomorphically: mac_a + mac_b = alpha * (share_a + share_b).
+        // Summing the key shares here would yield 2*alpha_i and break the
+        // verify_all relation sum(mac) == sum(key_share) * value for the new
+        // wire — same convention as local_scalar_mul/local_neg below.)
+        let key_share = a.mac.key_share;
 
         AuthenticatedShare::new(share, MacShare::new(mac, key_share), a.party_id)
     }
@@ -290,7 +297,8 @@ impl OnlinePhase {
     fn local_sub(a: &AuthenticatedShare, b: &AuthenticatedShare) -> AuthenticatedShare {
         let share = a.share - b.share;
         let mac = a.mac.mac - b.mac.mac;
-        let key_share = a.mac.key_share + b.mac.key_share;
+        // Key share invariance under local operations (see local_add).
+        let key_share = a.mac.key_share;
 
         AuthenticatedShare::new(share, MacShare::new(mac, key_share), a.party_id)
     }

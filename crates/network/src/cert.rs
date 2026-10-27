@@ -24,12 +24,21 @@ impl Default for CertConfig {
 }
 
 /// Generated certificate and private key (raw DER bytes).
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct GeneratedCert {
     pub cert_der: Vec<u8>,
     pub key_der: Vec<u8>,
     pub cert_pem: String,
     pub key_pem: String,
+}
+
+impl std::fmt::Debug for GeneratedCert {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GeneratedCert")
+            .field("cert_der_len", &self.cert_der.len())
+            .field("key_der_len", &self.key_der.len())
+            .finish_non_exhaustive()
+    }
 }
 
 /// Generate a self-signed certificate.

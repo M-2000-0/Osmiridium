@@ -146,7 +146,16 @@ impl TcpTransport {
                             break;
                         }
                         let mut map = inbound.lock().await;
-                        map.entry(self_mailbox.clone()).or_default().push(data);
+                        let mailbox = map.entry(self_mailbox.clone()).or_default();
+                        if mailbox.len() >= MAX_MAILBOX_SIZE {
+                            tracing::warn!(
+                                mailbox = %self_mailbox,
+                                len = mailbox.len(),
+                                "mailbox full; dropping message (backpressure)"
+                            );
+                            break;
+                        }
+                        mailbox.push(data);
                     }
                 });
             }
@@ -166,6 +175,7 @@ impl TcpTransport {
     }
 
     /// Open a connection to `endpoint`, upgrading to TLS when configured.
+    #[allow(dead_code)]
     async fn open_stream(
         &self,
         endpoint: &str,
@@ -199,19 +209,41 @@ impl TcpTransport {
             )));
         }
 
-        let mut stream = self.open_stream(endpoint).await?;
+        let connect_timeout = std::time::Duration::from_secs(10);
+        let tcp_stream =
+            tokio::time::timeout(connect_timeout, tokio::net::TcpStream::connect(endpoint))
+                .await
+                .map_err(|_| NetworkError::Timeout)?
+                .map_err(|e| NetworkError::Connection(e.to_string()))?;
+
+        let mut stream: Box<dyn tokio::io::AsyncWrite + Unpin + Send> = match &self.tls {
+            None => Box::new(tcp_stream),
+            Some(tls) => {
+                let server_name = Self::server_name_for(endpoint)?;
+                let write_timeout = std::time::Duration::from_secs(30);
+                let tls_stream = tokio::time::timeout(
+                    write_timeout,
+                    tls.connector().connect(server_name, tcp_stream),
+                )
+                .await
+                .map_err(|_| NetworkError::Timeout)?
+                .map_err(|e| NetworkError::Connection(format!("TLS connect to {endpoint}: {e}")))?;
+                Box::new(tls_stream)
+            }
+        };
 
         let msg = FramedMessage {
             data: data.to_vec(),
         };
         let serialized = msg.serialize();
-        stream
-            .write_all(&serialized)
+        let write_timeout = std::time::Duration::from_secs(30);
+        tokio::time::timeout(write_timeout, stream.write_all(&serialized))
             .await
+            .map_err(|_| NetworkError::Timeout)?
             .map_err(|e| NetworkError::Connection(e.to_string()))?;
-        stream
-            .flush()
+        tokio::time::timeout(write_timeout, stream.flush())
             .await
+            .map_err(|_| NetworkError::Timeout)?
             .map_err(|e| NetworkError::Connection(e.to_string()))?;
         Ok(())
     }
@@ -219,6 +251,9 @@ impl TcpTransport {
 
 /// Absolute cap on any single wire frame regardless of configuration.
 const MAX_WIRE_MESSAGE_SIZE: usize = 64 * 1024 * 1024;
+
+/// Maximum number of messages queued in a party's mailbox before backpressure.
+const MAX_MAILBOX_SIZE: usize = 10_000;
 
 #[async_trait]
 impl Transport for TcpTransport {

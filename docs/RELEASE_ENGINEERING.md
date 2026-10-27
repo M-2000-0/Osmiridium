@@ -10,7 +10,7 @@ workflows, checks, and build targets.
 .github/workflows/
 ├── ci.yml          # Continuous integration: check, test, coverage, security, audit
 ├── release.yml     # Release: build matrix (5 targets), signing, Docker publish
-├── deploy.yml      # Deploy: build + push + deploy to production + verification
+├── deploy.yml     # Deploy: build + push + deploy to production + verification
 └── bench.yml       # Benchmarks: scheduled + dispatch, 4 target matrix
 ```
 
@@ -82,6 +82,7 @@ GPG_PASSPHRASE   - Passphrase for the key
 ```
 
 Signing is applied to:
+
 - Release artifacts in `release.yml`
 - Benchmark artifacts in `bench.yml` (on dispatch/tags)
 
@@ -149,6 +150,34 @@ Osmiridium follows semantic versioning: `MAJOR.MINOR.PATCH-PRERELEASE`.
 - `0.1.0-alpha.X` — Pre-1.0 alpha releases
 - `0.1.0` — First stable (when audit + P0 blockers complete)
 - `1.0.0` — Stable release
+
+## Release Blockers and Public-Facing Coherence
+
+The 11 release blockers are tracked in `docs/RELEASE_BLOCKERS.md`.
+
+The supporting decision/draft assets are:
+
+- Audit readiness: `docs/audit/RFP.md`
+- TLS default posture: `docs/decisions/001-tls-default.md`
+- `/metrics` hardening: `docs/security/metrics-hardening.md`
+- Custom inputs via REST: `docs/api/custom-inputs-rest.md`
+- BUSL commercial terms: `docs/commercial/BUSL_TERMS.md`
+- Zero-telemetry proof: `docs/compliance/zero-telemetry-proof.md`
+- Vulnerability disclosure: `docs/security/VDP.md`
+- Public status page: `docs/status/STATUS_PAGE_COPY.md`
+- Buyer trust pack: `docs/commercial/TRUST_PACK.md`
+- Benchmark report: `docs/benchmarks/BENCHMARK_REPORT_v0.1.md`
+- Launch hero copy: `docs/launch/hero-copy.md`
+
+README, positioning, and the dashboard should tell the same story about:
+
+- transport default posture,
+- telemetry,
+- audit posture,
+- erasure,
+- license.
+
+If they do not, the release is not coherent even if the workflows are green.
 
 ## Emergency Procedures
 

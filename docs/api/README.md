@@ -1,25 +1,37 @@
-# Osmiridium API
+# API Documentation
 
-REST + gRPC API for the coordinator. Canonical spec is [`openapi.yaml`](openapi.yaml) (`openapi: 3.0.3`, version `0.1.0-alpha`).
+This is the entry point for the REST + gRPC API docs.
 
-## Endpoints (REST, base `http://localhost:8080`)
+## Where to start
 
-- `GET /health` — liveness, no auth
-- `GET /metrics` — Prometheus text, no auth (firewall it)
-- `POST /sessions`, `GET /sessions/{id}`, `POST /sessions/{id}/participants`, `POST /sessions/{id}/execute`, `GET /sessions/{id}/results`
+- **REST API:** see `docs/api/openapi.yaml` for the contract.
+- **gRPC:** see `docs/api/grpc-reference.md`.
+- **Auth and rate limiting:** see `crates/api/src/lib.rs` and `docs/troubleshooting.md#auth`.
+- **Metrics:** see `crates/api/src/metrics.rs` and `docs/security/metrics-hardening.md`.
 
-Auth: `x-api-key: $OSMOSMPC_API_KEY` (or `Authorization: Bearer`). Rate limit `OSMOSMPC_RATE_LIMIT` (default 60/min, `/health`/`/metrics` exempt). Body limit 1 MiB.
+## Core surfaces
 
-## gRPC
+- `GET /health`
+- `GET /metrics`
+- `GET /sessions`
+- `POST /sessions`
+- `GET /sessions/:id`
+- `POST /sessions/:id/participants`
+- `POST /sessions/:id/execute`
+- `GET /sessions/:id/results`
+- `POST /sessions/:id/cancel`
+- `DELETE /sessions/:id`
 
-Proto at `crates/api/proto/osmiridium.proto` — see [grpc-reference.md](grpc-reference.md). Same coordinator, disable with `--grpc-port 0`.
+## Important limitations
 
-## References
+- In v0.1.0-alpha, `POST /sessions/:id/execute` runs the default circuit.
+  A non-empty request body is rejected with `422 custom_circuit_not_supported`.
+  See `docs/api/custom-inputs-rest.md`.
 
-- Design: [../design/architecture.md](../design/architecture.md)
-- Threat model: [../design/threat-model.md](../design/threat-model.md)
-- REST detail: [api-reference.md](api-reference.md), [openapi.yaml](openapi.yaml)
+## Companion docs
 
----
-
-Version: 0.1.0-alpha | Last updated: 2026-08-24
+- Architecture: `docs/design/architecture.md`
+- Threat model: `docs/design/threat-model.md`
+- Compliance: `docs/compliance.md`
+- Troubleshooting: `docs/troubleshooting.md`
+- Release engineering: `docs/RELEASE_ENGINEERING.md`

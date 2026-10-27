@@ -9,6 +9,7 @@
 //! - Verification: MAC checks ensure correctness against malicious adversaries
 
 pub mod circuit;
+pub mod counters;
 pub mod distributed;
 pub mod error;
 pub mod offline;
@@ -17,6 +18,7 @@ pub mod spdz;
 pub mod verification;
 
 pub use circuit::{ArithmeticCircuit, Gate, WireId};
+pub use counters::ProtocolCounters;
 pub use distributed::{run_distributed, DistributedParty};
 pub use error::{ProtocolError, ProtocolResult};
 pub use offline::{BeaverTriple, PreprocessingMaterial, TripleStore};

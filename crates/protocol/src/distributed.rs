@@ -329,6 +329,11 @@ impl DistributedParty {
             }
         }
 
+        // Process-global protocol counters (surfaced via the API's /metrics).
+        let counters = crate::counters::ProtocolCounters::global();
+        counters.record_execution(circuit.num_gates() as u64);
+        counters.record_triples(triples_used as u64);
+
         Ok(state)
     }
 
@@ -448,7 +453,9 @@ impl DistributedParty {
             for m in &macs {
                 mac_sum += *m;
             }
-            if mac_sum != self.alpha * value {
+            let passed = mac_sum == self.alpha * value;
+            crate::counters::ProtocolCounters::global().record_mac_check(passed);
+            if !passed {
                 return Err(ProtocolError::MacVerification(wire.to_string()));
             }
 
@@ -461,14 +468,17 @@ impl DistributedParty {
     fn local_add(a: AuthenticatedShare, b: AuthenticatedShare) -> AuthenticatedShare {
         let share = a.share + b.share;
         let mac = a.mac.mac + b.mac.mac;
-        let key_share = a.mac.key_share + b.mac.key_share;
+        // Key share invariance: a party's alpha_i does not change when it adds
+        // two of its own wires (see online::OnlinePhase::local_add).
+        let key_share = a.mac.key_share;
         AuthenticatedShare::new(share, MacShare::new(mac, key_share), a.party_id)
     }
 
     fn local_sub(a: AuthenticatedShare, b: AuthenticatedShare) -> AuthenticatedShare {
         let share = a.share - b.share;
         let mac = a.mac.mac - b.mac.mac;
-        let key_share = a.mac.key_share + b.mac.key_share;
+        // Key share invariance under local operations (see local_add).
+        let key_share = a.mac.key_share;
         AuthenticatedShare::new(share, MacShare::new(mac, key_share), a.party_id)
     }
 

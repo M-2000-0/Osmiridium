@@ -1,8 +1,10 @@
-# Osmiridium Benchmark Report — v0.1 Draft
+# Benchmark Report — v0.1
 
-This is a draft report structure. It should reflect the actual benchmark
-workflow and current CLI bench story, and it should be honest about what is still
-directional.
+This is the v0.1 benchmark baseline document.
+
+It describes what exists, how to run it, and what we can and cannot say yet. It
+is not a victory lap. If firm per-target numbers are available later, this
+document can be updated with a results section.
 
 ## What we measured
 
@@ -11,17 +13,23 @@ directional.
 - MAC verification cost
 - Result reconstruction time for result sizes
 
-## How we ran it
+## How to run it
 
-- CLI bench entry point via `osmiridium-cli bench --size <N> --repeats <R>`.
-- Nightly matrix in `.github/workflows/bench.yml` across multiple targets.
-- Local run via `cargo build --release -p osmiridium-cli` then the bench command.
+Local run:
 
-## What we can say today
+- Build the CLI with `cargo build --release -p osmiridium-cli`
+- Run the bench command with `osmiridium-cli bench --size <N> --repeats <R>`
 
-- The harness exists.
-- The nightly workflow exists.
-- The local bench command exists.
+Automated run:
+
+- The nightly matrix lives in `.github/workflows/bench.yml`
+- The workflow runs across multiple targets and uploads artifacts
+
+## What exists today
+
+- The CLI bench entry point exists.
+- The nightly benchmark workflow exists.
+- A local bench run path exists.
 
 ## What we cannot say precisely yet
 
@@ -31,7 +39,7 @@ directional.
 
 ## Recommended framing
 
-- Treat v0.1 as a baseline, not a victory lap.
+- Treat v0.1 as a baseline, not a claim of numerical superiority.
 - Include the platform and invocation details so the numbers are reproducible
   when they exist.
 - Say plainly that benchmarks are directional until structured output is wired.
@@ -44,13 +52,12 @@ directional.
 - Notes on variance and repetition
 - Honest limitations
 
-## Draft conclusion
+## Final statement
 
 Osmiridium has a usable benchmark story at v0.1: a CLI entry point, a nightly
-workflow, and a local run path. The next step is structured output and a real
-report that combines per-target numbers.
+workflow, and a local run path.
 
----
+The next step is structured output and a real report that combines per-target
+numbers.
 
-This draft is placeholder until actual numbers and the chosen reporting format
-are available.
+Until then, this document is a baseline.

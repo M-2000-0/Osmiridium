@@ -1,0 +1,30 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: osmiridium-coordinator
+  namespace: osmiridium
+  labels:
+    app.kubernetes.io/name: osmiridium
+    app.kubernetes.io/component: coordinator
+  annotations:
+    # Adjust for your ingress controller (nginx, traefik, etc.)
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/backend-protocol: "HTTP"
+    nginx.ingress.kubernetes.io/proxy-body-size: "64m"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - osmiridium.example.com
+      secretName: osmiridium-tls
+  rules:
+    - host: osmiridium.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: osmiridium-coordinator
+                port:
+                  number: 8080

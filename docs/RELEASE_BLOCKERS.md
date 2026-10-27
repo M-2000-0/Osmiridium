@@ -4,9 +4,9 @@ This is the human-decision surface for the 11 items tagged as Release Blockers
 in `launch/tasks.csv`. It is the place where a task moves from “not started” to
 a real state: done on disk, draft on disk, decision needed, or needs you.
 
-Current workspace posture: most of the engineering scaffolding is on disk, but
-the trust-facing and decision-facing blockers are mostly still “Not started” in
-the register.
+Current workspace posture: the engineering scaffolding and the decision/draft
+assets for the blocker set are on disk. The blocker set below is written as
+explicit states, not vague drafts.
 
 How to read this file:
 
@@ -34,13 +34,19 @@ Decision summary:
 - Out of scope pre-launch: FHE prototype.
 
 Current status:
-- **Decision needed.**
-- We can draft the audit RFP/scope and the readiness statement on disk, but
-  we cannot commission it here.
+- **Draft on disk.**
+- The audit scope/RFP draft and a readiness statement exist on disk.
+- The blocker still cannot be closed here because engaging a firm is a
+  real-world act, not a docs task.
 
 On-disk action:
-- Draft `docs/audit/RFP.md` and a readiness statement.
-- Mark as **Draft on disk** until you engage a firm.
+- `docs/audit/RFP.md` is the draft audit-readiness package.
+- Read that file and decide whether to engage a firm now or publish the
+  alpha posture with a planned audit date range.
+
+Explicit call:
+- **Needs you.** Either commission an audit or publicly stand behind the
+  alpha caveat with a documented plan.
 
 ---
 
@@ -63,17 +69,24 @@ Decision summary:
 
 Current status:
 - **Decision needed.**
-- We can draft an ADR and the supporting copy now.
+- `docs/decisions/001-tls-default.md` is the decision record.
+- The honest posture is: plaintext is the default today, and the copy must
+  not imply TLS is default until it is.
 
 On-disk action:
-- Add `docs/decisions/001-tls-default.adoc` (or `.md`) with the two options,
-  the recommendation, and the rollout plan.
-- Mark as **Draft on disk** until the decision is made.
+- Read the ADR and choose one default now.
+- If the chosen default is opt-in with stronger warnings, make the warning
+  story impossible to miss across README, CLI, dashboard, threat model, and
+  runbook.
+
+Explicit call:
+- **Decision needed.** Pick one posture and make the consequences real in
+  code/docs/UI, not just in the ADR.
 
 Recommended default:
-- Keep opt-in for now but harden the warning path and make the “plaintext is
-  the default” line impossible to miss. Flip to opt-out only when the ergonomics
-  and docs are ready and the default is expressible honestly.
+- Keep opt-in for now with a much stronger warning posture, and state a plan
+  to move toward opt-out once cert ergonomics and the local demo story are
+  ready. Do not say TLS is enabled by default until it actually is.
 
 ---
 
@@ -87,8 +100,8 @@ Effort: 12h
 Status in register: Not started
 
 Decision summary:
-- `/metrics` is auth-exempt by Prometheus convention, but if it is reachable on
-  a public interface it can leak session/participant cardinality.
+- `/metrics` is auth-exempt by Prometheus convention, but if it is reachable
+  on a public interface it can leak session/participant cardinality.
 - Fix: bind-address guard, startup warning when bound to `0.0.0.0` without
   firewall hints, and a documented recommendation to scrape internally.
 
@@ -97,10 +110,17 @@ Current status:
 - **Decision needed** for the exact runtime behavior you want.
 
 On-disk action:
-- Add `docs/security/metrics-hardening.md`.
-- State the rule plainly: `/metrics` is for internal scrape only; the server must
-  warn if it might be exposed.
-- Mark as **Draft on disk** until the bind/warning behavior is finalized in code.
+- `docs/security/metrics-hardening.md` is the hardening contract.
+- Read it and decide the exact warning/bind behavior you want to ship.
+
+Explicit call:
+- **Decision needed.** Decide whether the server warns on a risky bind and
+  how visible that warning is, and decide whether the operator docs say
+  “scrape internally only.”
+
+Rule:
+- `/metrics` is for internal scrape only. Do not expose it to the open
+  internet.
 
 ---
 
@@ -120,12 +140,25 @@ Decision summary:
 
 Current status:
 - **Decision needed.**
-- We can draft the API shape and tradeoff, but this is real implementation work.
+- `docs/api/custom-inputs-rest.md` is the API decision doc.
 
 On-disk action:
-- Draft `docs/api/custom-inputs-rest.md` with the proposed surface and the
-  v0.1-alpha limitation line.
-- Mark as **Draft on disk** until implemented.
+- Read the doc and decide whether REST-only custom inputs are a launch goal or
+  whether CLI is the real path for now.
+
+Explicit call:
+- **Decision needed.** This is a real implementation task if REST-only custom
+  inputs matter. If they do not, keep the honest limitation line and route
+  custom work through the CLI.
+
+Current limitation:
+- In v0.1.0-alpha, `POST /sessions/:id/execute` runs the default circuit. A
+  non-empty JSON body is rejected with `422 custom_circuit_not_supported`.
+  That is intentional.
+
+Recommendation for v0.1:
+- Be explicit: REST execute runs the default circuit. If you need custom
+  inputs, use the CLI path.
 
 ---
 
@@ -149,15 +182,24 @@ Current status:
 - **Needs you** for the actual commercial-terms decision and any legal review.
 
 On-disk action:
-- Add `docs/commercial/BUSL_TERMS.md` with draft terms, FAQ, and the
-  “not open source” stance.
-- Mark as **Draft on disk**.
+- `docs/commercial/BUSL_TERMS.md` is the public terms page draft.
+- Read it and decide whether to publish it as-is or after final terms/legal
+  review.
+
+Explicit call:
+- **Needs you.** The license message is clear and should stay clear, but the
+  final commercial terms are yours to set and review.
+
+Core message:
+- Osmiridium is source-available under BUSL-1.1, not open source.
+- Commercial use beyond what BUSL-1.1 permits requires a separate license.
+- Do not describe Osmiridium as “open source.”
 
 ---
 
 ## RB-6 — Build the zero-telemetry CI proof
 
-CSV ID: T000010
+CSV ID: T00010
 Priority: P0
 Owner role: SRE / Infra
 Phase: Phase 0 — Pre-audit hardening
@@ -175,9 +217,21 @@ Current status:
 - **Decision needed** on what counts as “proof” in CI.
 
 On-disk action:
-- Add `docs/compliance/zero-telemetry-proof.md` and a CI job sketch.
-- Keep the claim tied to evidence: no telemetry deps, offline checker, and a
-  clearly bounded definition of “telemetry.”
+- `docs/compliance/zero-telemetry-proof.md` is the proof doc.
+- Read it and decide the exact CI job and acceptance criteria you want.
+
+Explicit call:
+- **Decision needed.** Decide whether the proof is “no telemetry deps in CI
+  plus a documented outbound surface plus offline-capable console,” or whether
+  you want stricter CI enforcement.
+
+Claim:
+- Osmiridium ships with zero telemetry. The coordinator does not phone home.
+  The platform does not embed analytics SDKs.
+
+What the proof is about:
+- The shipped artifact and CI, not about any private deployment someone builds
+  from source and then modifies.
 
 ---
 
@@ -190,18 +244,19 @@ Phase: Phase 0 — Pre-audit hardening
 Effort: 24h
 Status in register: Not started
 
-Decision summary:
-- The launch page hero needs to match positioning: concrete, falsifiable,
-  “verify” as the verb, honest limitation lines.
-
 Current status:
-- **Draft on disk** for the hero copy and the limitation lines.
-- **Decision needed** on final wording and placement.
+- **Draft on disk.**
+- `docs/launch/hero-copy.md` is the hero copy draft.
+- The dashboard/launch-page.html already implements much of the positioning
+  story.
 
 On-disk action:
-- Draft hero copy in `docs/launch/hero-copy.md` and reference
-  `dashboard/launch-page.html`.
-- Mark as **Draft on disk**.
+- Read the hero copy draft and the dashboard page, then make the two tell the
+  same story.
+
+Explicit call:
+- **Decision needed** on final wording and placement, not on whether the
+  product is good enough to have a public face.
 
 ---
 
@@ -214,18 +269,18 @@ Phase: Phase 0 — Pre-audit hardening
 Effort: 12h
 Status in register: Not started
 
-Decision summary:
-- You already have `SECURITY.md` with a disclosure process and contact path.
-- The VDP items are mainly: explicit scope, reward/credit policy if any,
-  safe-harbor language, and a public-facing page that matches `SECURITY.md`.
-
 Current status:
 - **Draft on disk** for the public VDP page.
 - **Decision needed** on rewards/credit policy.
 
 On-disk action:
-- Add `docs/security/VDP.md` that mirrors and extends `SECURITY.md`.
-- Mark as **Draft on disk**.
+- `docs/security/VDP.md` is the public-facing VDP page.
+- Read it and decide whether you offer a bounty/reward or not, and state it
+  plainly.
+
+Explicit call:
+- **Decision needed.** Either you have a reward/credit policy or you do not.
+  Say so plainly.
 
 ---
 
@@ -237,18 +292,17 @@ Phase: Phase 1 — Private beta
 Effort: 8h
 Status in register: Not started
 
-Decision summary:
-- Before beta, there should be a public status page: what is up, what is known,
-  what is planned, and how to contact for issues.
-- This is partly copy and partly a hosting/integration choice.
-
 Current status:
 - **Draft on disk** for the copy.
 - **Needs you** for the actual SaaS/hosting choice and the production URL.
 
 On-disk action:
-- Add `docs/status/STATUS_PAGE_COPY.md`.
-- Mark as **Draft on disk**; mark the hosting decision as **Needs you**.
+- `docs/status/STATUS_PAGE_COPY.md` is the public status page copy.
+- Read it and choose the hosting path.
+
+Explicit call:
+- **Needs you.** The copy is ready; the hosting/SaaS choice and production URL
+  are yours.
 
 ---
 
@@ -260,18 +314,17 @@ Phase: Phase 1 — Private beta
 Effort: 16h
 Status in register: Not started
 
-Decision summary:
-- A buyer trust pack is the bundle that answers: what is this, how does it stay
-  private, what is audited, what is your license posture, what is your security
-  posture, how do you handle erasure, how do I leave.
-
 Current status:
 - **Draft on disk** for the pack contents.
 - **Needs you** for final business/legal wording.
 
 On-disk action:
-- Add `docs/commercial/TRUST_PACK.md` with the section outline and draft copy.
-- Mark as **Draft on disk**.
+- `docs/commercial/TRUST_PACK.md` is the buyer trust pack.
+- Read it and decide whether it is publishable as a trust bundle now.
+
+Explicit call:
+- **Needs you.** The pack can be coherent now; final business/legal wording is
+  yours.
 
 ---
 
@@ -283,18 +336,18 @@ Phase: Phase 1 — Private beta
 Effort: 16h
 Status in register: Not started
 
-Decision summary:
-- Publish a benchmark report that matches the benchmark workflow and the
-  current CLI bench story.
-- Be honest that benchmarks are directional until structured CI output is wired.
-
 Current status:
 - **Draft on disk** for the report structure.
 - **Decision needed** on numbers/source of truth.
 
 On-disk action:
-- Add `docs/benchmarks/BENCHMARK_REPORT_v0.1.md`.
-- Mark as **Draft on disk**.
+- `docs/benchmarks/BENCHMARK_REPORT_v0.1.md` is the benchmark report draft.
+- Read it and decide whether this is a baseline document or a results
+  announcement.
+
+Explicit call:
+- **Decision needed.** If there are no firm numbers yet, publish it as a
+  baseline document, not a victory lap.
 
 ---
 
@@ -302,11 +355,11 @@ On-disk action:
 
 | ID | CSV | Title | State |
 |----|-----|-------|-------|
-| RB-1 | T00001 | Audit | Decision needed / draft RFP on disk |
-| RB-2 | T00002 | TLS default | Decision needed / ADR draft on disk |
+| RB-1 | T00001 | Audit | Draft on disk / needs you |
+| RB-2 | T00002 | TLS default | Decision needed |
 | RB-3 | T00003 | /metrics foot-gun | Draft on disk / decision on behavior |
 | RB-4 | T00004 | Custom inputs via REST | Decision needed / API draft on disk |
-| RB-5 | T00005 | BUSL terms page | Draft on disk / needs you for terms |
+| RB-5 | T00005 | BUSL terms page | Draft on disk / needs you |
 | RB-6 | T00010 | Zero-telemetry CI proof | Draft on disk / decision on proof |
 | RB-7 | T00006 | Launch-page hero | Draft on disk |
 | RB-8 | T00007 | Vulnerability-disclosure programme | Draft on disk / decision on rewards |

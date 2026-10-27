@@ -48,7 +48,8 @@ impl Identity {
     pub fn generate(party_id: usize, name: &str) -> Self {
         let mut seed = Zeroizing::new(vec![0u8; 32]);
         rand::RngCore::fill_bytes(&mut rand::rngs::OsRng, &mut seed);
-        Self::from_seed(party_id, name, &seed).expect("random 32-byte seed is always valid")
+        // Safety: seed is always 32 bytes, so from_seed cannot fail.
+        Self::from_seed(party_id, name, &seed).expect("BUG: from_seed failed on valid 32-byte seed")
     }
 
     /// Deterministic identity from a 32-byte Ed25519 seed (for tests).

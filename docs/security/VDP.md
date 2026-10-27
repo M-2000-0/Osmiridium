@@ -1,6 +1,6 @@
-# Vulnerability Disclosure Programme — Draft Page
+# Vulnerability Disclosure Programme
 
-## Reporting a vulnerability
+## Report a vulnerability
 
 Do not open a public issue for security vulnerabilities.
 
@@ -10,17 +10,23 @@ Or use the private GitHub security advisory flow:
 `Security → Report a vulnerability`.
 
 Please include:
+
 - Description, impact, and reproduction steps
 - Affected version or commit
 - Proof-of-concept if available
 
-We aim to acknowledge within 48 hours and to provide a fix or mitigation within
-14 days where feasible. We follow coordinated disclosure — please allow us to
-publish a fix before public disclosure.
+## What we aim to do
+
+We aim to acknowledge reports within 48 hours and to provide a fix or
+mitigation within 14 days where feasible.
+
+We follow coordinated disclosure. Please allow us to publish a fix before
+public disclosure.
 
 ## Scope
 
 In scope:
+
 - `crates/crypto`
 - `crates/protocol`
 - `crates/network` — TLS and framing
@@ -29,6 +35,7 @@ In scope:
 - `crates/cli` — key handling
 
 Out of scope pre-launch:
+
 - FHE prototype, gated behind `fhe-prototype`
 
 ## What we ask
@@ -40,15 +47,12 @@ Out of scope pre-launch:
 ## What you get
 
 We follow coordinated disclosure and will credit reporters if you want credit.
-Whether we offer any bounty or formal reward is a separate policy decision; if we
-have one, it belongs here. If we do not, say so plainly rather than hinting.
+
+We do not currently offer a public bounty programme. If we change that policy,
+this page will be updated to say so plainly.
 
 ## For operators
 
 See `SECURITY.md` and `docs/runbook.md` for hardening and rotation procedures.
+
 Report suspected incidents through the same security contact.
-
----
-
-This draft is placeholder copy until the reward/credit policy and any public
-programme details are finalized. It should not be published as final until then.

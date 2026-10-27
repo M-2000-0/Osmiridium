@@ -225,3 +225,155 @@ impl MacVerifier {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::crypto::field::Scalar;
+    use crate::crypto::mac::{AuthenticatedShare, MacShare, ShareBundle};
+    fn make_alpha() -> Scalar {
+        Scalar::from_u64(42)
+    }
+
+    fn make_bundle(alpha: Scalar, values: &[u64], party_ids: &[usize]) -> ShareBundle {
+        let n = values.len();
+        // Split alpha into additive shares: alpha = sum(alpha_i)
+        let alpha_shares: Vec<Scalar> = if n == 1 {
+            vec![alpha]
+        } else {
+            let mut shares = Vec::with_capacity(n);
+            let mut remainder = alpha;
+            for i in 0..n - 1 {
+                let s = Scalar::from_u64((i as u64 + 1) * 10);
+                shares.push(s);
+                remainder -= s;
+            }
+            shares.push(remainder);
+            shares
+        };
+
+        let mut bundle = ShareBundle::new();
+        for (i, (&v, &pid)) in values.iter().zip(party_ids.iter()).enumerate() {
+            let share = Scalar::from_u64(v);
+            let alpha_share = alpha_shares[i];
+            let mac = alpha * share;
+            let authenticated =
+                AuthenticatedShare::new(share, MacShare::new(mac, alpha_share), pid);
+            bundle.add(authenticated);
+        }
+        bundle
+    }
+
+    #[test]
+    fn test_verify_valid_bundle() {
+        let alpha = make_alpha();
+        let bundle = make_bundle(alpha, &[10, 20, 30], &[0, 1, 2]);
+        let verifier = MacVerifier::new(alpha, 3);
+        let result = verifier.verify(&bundle).unwrap();
+        assert!(result.passed);
+    }
+
+    #[test]
+    fn test_verify_tampered_share_value() {
+        let alpha = make_alpha();
+        let mut bundle = make_bundle(alpha, &[10, 20, 30], &[0, 1, 2]);
+        // Tamper with the first share's value
+        bundle.shares[0].share = Scalar::from_u64(999);
+        let verifier = MacVerifier::new(alpha, 3);
+        let result = verifier.verify(&bundle).unwrap();
+        assert!(!result.passed);
+    }
+
+    #[test]
+    fn test_verify_tampered_mac_value() {
+        let alpha = make_alpha();
+        let mut bundle = make_bundle(alpha, &[10, 20, 30], &[0, 1, 2]);
+        // Tamper with the first share's MAC
+        bundle.shares[0].mac.mac = Scalar::from_u64(999);
+        let verifier = MacVerifier::new(alpha, 3);
+        let result = verifier.verify(&bundle).unwrap();
+        assert!(!result.passed);
+    }
+
+    #[test]
+    fn test_verify_tampered_key_share() {
+        let alpha = make_alpha();
+        let mut bundle = make_bundle(alpha, &[10, 20, 30], &[0, 1, 2]);
+        // Tamper with key_share
+        bundle.shares[0].mac.key_share = Scalar::from_u64(999);
+        let verifier = MacVerifier::new(alpha, 3);
+        let result = verifier.verify(&bundle).unwrap();
+        assert!(!result.passed);
+    }
+
+    #[test]
+    fn test_verify_all_with_tampered_bundle() {
+        let alpha = make_alpha();
+        let mut bundle1 = make_bundle(alpha, &[10, 20], &[0, 1]);
+        let bundle2 = make_bundle(alpha, &[30, 40], &[0, 1]);
+        // Tamper with bundle1
+        bundle1.shares[0].share = Scalar::from_u64(999);
+
+        let verifier = MacVerifier::new(alpha, 2);
+        let result = verifier.verify_all(&[bundle1, bundle2]);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_batch_verify_valid() {
+        let alpha = make_alpha();
+        let bundles = vec![
+            make_bundle(alpha, &[10, 20], &[0, 1]),
+            make_bundle(alpha, &[30, 40], &[0, 1]),
+            make_bundle(alpha, &[50, 60], &[0, 1]),
+        ];
+        let verifier = MacVerifier::new(alpha, 2);
+        assert!(verifier.batch_verify(&bundles).is_ok());
+    }
+
+    #[test]
+    fn test_batch_verify_with_tampered() {
+        let alpha = make_alpha();
+        let mut bundle = make_bundle(alpha, &[10, 20], &[0, 1]);
+        bundle.shares[1].mac.mac = Scalar::from_u64(999);
+        let bundles = vec![bundle];
+        let verifier = MacVerifier::new(alpha, 2);
+        assert!(verifier.batch_verify(&bundles).is_err());
+    }
+
+    #[test]
+    fn test_transcript_hash_tamper_detection() {
+        let entry = TranscriptEntry::new(1, "test", 0, [0u8; 32], true);
+        let hash1 = entry.hash();
+
+        let mut entry2 = entry.clone();
+        entry2.step = 2; // tamper
+        let hash2 = entry2.hash();
+
+        assert_ne!(hash1, hash2);
+    }
+
+    #[test]
+    fn test_transcript_chain_hash() {
+        let entries = vec![
+            TranscriptEntry::new(1, "step1", 0, [1u8; 32], true),
+            TranscriptEntry::new(2, "step2", 1, [2u8; 32], true),
+        ];
+        let transcript = Transcript {
+            entries: entries.clone(),
+            round: 1,
+        };
+        let hash1 = transcript.hash();
+
+        // Modify an entry
+        let mut modified_entries = entries;
+        modified_entries[0].step = 99;
+        let transcript2 = Transcript {
+            entries: modified_entries,
+            round: 1,
+        };
+        let hash2 = transcript2.hash();
+
+        assert_ne!(hash1, hash2);
+    }
+}

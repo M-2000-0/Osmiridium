@@ -1,31 +1,51 @@
 # n8n Automation Workflows
 
-Import these JSON files into [n8n](https://n8n.io) to run Osmiridium's business
-operations as a single operator.
+This is the automation layer for operational glue work, not part of the MPC
+protocol itself.
 
-## Workflows
+## What lives here
 
-| File | Trigger | What it does |
-|------|---------|--------------|
-| `lead-intake.json` | Webhook `POST /lead` | Validates the lead, creates an Osmiridium session, auto-replies, notifies you |
-| `invoicing.json` | Weekly schedule | Fetches usage and emails an invoice when a balance is due |
-| `payment-follow-ups.json` | Daily schedule | Lists open invoices and emails a reminder when one is overdue |
-| `weekly-report.json` | Weekly schedule | Pulls `GET /metrics` from the coordinator and emails you the report |
+Workflow definitions and notes for things like:
 
-## Setup
+- lead intake
+- payment follow-ups
+- proposal acceptance
+- weekly reporting
+- invoicing
 
-1. Run n8n (easiest: `docker run -it --rm -p 5678:5678 n8nio/n8n`).
-2. Import each workflow via **Workflows → Import from file**.
-3. Configure credentials:
-   - **SMTP account** — for the email nodes.
-   - **HTTP Basic Auth** — for the Stripe call in `payment-follow-ups.json`.
-4. Replace placeholder values:
-   - `YOUR_OSMIRIDIUM_API_KEY` → your `OSMOSMPC_API_KEY`.
-   - `https://osmiridium.example.com` → your public coordinator URL.
-   - Email addresses.
-5. Activate each workflow.
+## Current posture
 
-## Exposing the coordinator webhook
+These workflows are operational helpers.
 
-The `lead-intake.json` webhook runs inside n8n. Point your marketing/website
-form at `https://<n8n-host>/webhook/lead` (or `/webhook-test/lead` in test mode).
+They do not change the core security posture of the platform.
+
+## Security note
+
+Any workflow that touches secrets, keys, or private endpoints must be treated as
+part of the operational security boundary.
+
+Do not put real API keys, coordinator credentials, or coordinator API keys into
+workflow defaults or screenshots.
+
+## Telemetry
+
+Osmiridium ships with zero telemetry.
+
+That claim is about the shipped platform and CI. It is not a claim about whatever
+automation tooling an operator connects on their own.
+
+See `docs/compliance/zero-telemetry-proof.md`.
+
+## Transport and license
+
+The same transport and license rules still apply:
+
+- Inter-party transport is plaintext by default today. See `docs/decisions/001-tls-default.md`.
+- License is BUSL-1.1 and source-available, not open source. See `docs/commercial/BUSL_TERMS.md`.
+
+## What is not here yet
+
+This folder is not a turnkey automation stack.
+
+It is a place to keep automation definitions and notes until they are worth
+publishing as a real integration story.

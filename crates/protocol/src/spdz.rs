@@ -233,11 +233,26 @@ impl SpdzParty {
             proto.run_offline(num_muls)?;
         }
 
+        let counters = crate::counters::ProtocolCounters::global();
         let mut results = Vec::new();
         for (i, proto) in self.protocols.iter_mut().enumerate() {
             let mut state =
                 PartyState::new(self.parties[i].party_id, proto.alpha, proto.alpha_share);
             let result = proto.run_online(circuit, &mut state)?;
+
+            // End-of-run MAC verification over this party's real authenticated
+            // wires: the SPDZ open-check sum(mac) == alpha * sum(share), one
+            // check per wire, before anything is reconstructed. In the
+            // simulation each party holds the full MAC key (alpha_share ==
+            // alpha), so this is the genuine relation, not a tautology.
+            for share in state.wires().values() {
+                let mut bundle = crate::crypto::mac::ShareBundle::new();
+                bundle.add(*share);
+                counters.record_mac_check(bundle.verify_all().is_ok());
+            }
+
+            counters.record_execution(circuit.num_gates() as u64);
+            counters.record_triples(state.triples_used() as u64);
             results.push(result);
         }
 

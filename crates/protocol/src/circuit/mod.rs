@@ -198,18 +198,87 @@ impl ArithmeticCircuit {
     }
 
     /// Validate the circuit structure.
+    ///
+    /// Checks:
+    /// - All wire references point to wires produced by earlier gates
+    /// - Output gates list at least one party
+    /// - Circuit is in topological order (no forward references)
+    /// - `num_inputs` matches the count of input gates
     pub fn validate(&self) -> Result<(), ProtocolError> {
-        for _gate in self.gates.iter() {
-            // Each gate (except inputs/constants) should have inputs from earlier gates
+        if self.gates.is_empty() {
+            return Err(ProtocolError::InvalidCircuit(
+                "circuit has no gates".to_string(),
+            ));
         }
+
+        let mut input_gate_count = 0usize;
+
+        for (gate_idx, gate) in self.gates.iter().enumerate() {
+            let wire_id = gate_idx;
+
+            let check_wire =
+                |referenced_wire: WireId, context: &str| -> Result<(), ProtocolError> {
+                    if referenced_wire >= wire_id {
+                        return Err(ProtocolError::InvalidCircuit(format!(
+                            "gate {} ({}) references wire {} which is not yet produced",
+                            gate_idx, context, referenced_wire
+                        )));
+                    }
+                    Ok(())
+                };
+
+            match gate {
+                Gate::Input { .. } => {
+                    input_gate_count += 1;
+                }
+                Gate::Const { .. } => {}
+                Gate::Add { left, right } => {
+                    check_wire(*left, "Add left")?;
+                    check_wire(*right, "Add right")?;
+                }
+                Gate::Sub { left, right } => {
+                    check_wire(*left, "Sub left")?;
+                    check_wire(*right, "Sub right")?;
+                }
+                Gate::Mul { left, right } => {
+                    check_wire(*left, "Mul left")?;
+                    check_wire(*right, "Mul right")?;
+                }
+                Gate::ScalarMul { input, .. } => {
+                    check_wire(*input, "ScalarMul input")?;
+                }
+                Gate::Neg { input } => {
+                    check_wire(*input, "Neg input")?;
+                }
+                Gate::Output { input, parties } => {
+                    check_wire(*input, "Output input")?;
+                    if parties.is_empty() {
+                        return Err(ProtocolError::InvalidCircuit(format!(
+                            "gate {} (Output) has no target parties",
+                            gate_idx
+                        )));
+                    }
+                }
+                Gate::Equal { left, right } => {
+                    check_wire(*left, "Equal left")?;
+                    check_wire(*right, "Equal right")?;
+                }
+                Gate::GreaterThan { left, right } => {
+                    check_wire(*left, "GreaterThan left")?;
+                    check_wire(*right, "GreaterThan right")?;
+                }
+            }
+        }
+
+        if self.num_inputs != input_gate_count {
+            return Err(ProtocolError::InvalidCircuit(format!(
+                "declared num_inputs ({}) does not match actual input gate count ({})",
+                self.num_inputs, input_gate_count
+            )));
+        }
+
         Ok(())
     }
-}
-
-impl std::ops::Add<WireId> for ArithmeticCircuit {
-    type Output = ();
-
-    fn add(self, _rhs: WireId) {}
 }
 
 /// An authenticated value in the circuit — a share with its MAC.
@@ -252,5 +321,87 @@ mod tests {
         assert_eq!(Gate::Neg { input: 0 }.num_inputs(), 1);
         assert_eq!(Gate::Add { left: 0, right: 1 }.num_inputs(), 2);
         assert_eq!(Gate::Mul { left: 0, right: 1 }.num_inputs(), 2);
+    }
+
+    #[test]
+    fn test_validate_valid_circuit() {
+        let mut circuit = ArithmeticCircuit::new();
+        let a = circuit.add_gate(Gate::Input {
+            party_id: 0,
+            value: Scalar::from_u64(1),
+        });
+        let b = circuit.add_gate(Gate::Input {
+            party_id: 1,
+            value: Scalar::from_u64(2),
+        });
+        let _c = circuit.add_gate(Gate::Add { left: a, right: b });
+        circuit.set_num_inputs(2);
+        assert!(circuit.validate().is_ok());
+    }
+
+    #[test]
+    fn test_validate_empty_circuit() {
+        let circuit = ArithmeticCircuit::new();
+        assert!(circuit.validate().is_err());
+    }
+
+    #[test]
+    fn test_validate_forward_reference() {
+        let mut circuit = ArithmeticCircuit::new();
+        circuit.add_gate(Gate::Add { left: 0, right: 1 });
+        circuit.add_gate(Gate::Const {
+            value: Scalar::from_u64(5),
+        });
+        assert!(circuit.validate().is_err());
+    }
+
+    #[test]
+    fn test_validate_num_inputs_mismatch() {
+        let mut circuit = ArithmeticCircuit::new();
+        circuit.add_gate(Gate::Input {
+            party_id: 0,
+            value: Scalar::from_u64(1),
+        });
+        circuit.add_gate(Gate::Input {
+            party_id: 1,
+            value: Scalar::from_u64(2),
+        });
+        circuit.set_num_inputs(5);
+        assert!(circuit.validate().is_err());
+    }
+
+    #[test]
+    fn test_validate_output_no_parties() {
+        let mut circuit = ArithmeticCircuit::new();
+        let a = circuit.add_gate(Gate::Const {
+            value: Scalar::from_u64(1),
+        });
+        circuit.add_gate(Gate::Output {
+            input: a,
+            parties: vec![],
+        });
+        circuit.set_num_inputs(0);
+        assert!(circuit.validate().is_err());
+    }
+
+    #[test]
+    fn test_validate_chained_operations() {
+        let mut circuit = ArithmeticCircuit::new();
+        let a = circuit.add_gate(Gate::Input {
+            party_id: 0,
+            value: Scalar::from_u64(3),
+        });
+        let b = circuit.add_gate(Gate::Input {
+            party_id: 1,
+            value: Scalar::from_u64(7),
+        });
+        let c = circuit.add_gate(Gate::Add { left: a, right: b });
+        let d = circuit.add_gate(Gate::Mul { left: c, right: a });
+        let _e = circuit.add_gate(Gate::Output {
+            input: d,
+            parties: vec![0, 1],
+        });
+        circuit.set_num_inputs(2);
+        assert!(circuit.validate().is_ok());
     }
 }

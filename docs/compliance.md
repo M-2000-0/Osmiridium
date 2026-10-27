@@ -2,22 +2,81 @@
 
 ## Data handling
 
-- **Minimization:** coordinator never sees private inputs (additive shares + MACs only). Audit log stores session metadata, participant endpoints, hashed transcript entries — no plaintext inputs.
-- **Retention:** audit log is in-memory HashMap (`Coordinator:60`) + optional JSON-lines export (item 1300). Operators should ship to SIEM and retain per policy (default 30d via `scripts/backup.sh`).
-- **Deletion (GDPR/CCPA):** `DELETE` not yet exposed; operator must drop `./data/sessions/<id>.json` and restart coordinator to purge in-memory state (item 1069). Right-to-erasure requires manual session purge + backup rotation.
+The coordinator never sees private inputs. It only ever sees additive shares and
+MACs.
 
-## BUSL-1.1
+The audit log stores session metadata, participant endpoints, and hashed transcript
+entries — no plaintext inputs.
 
-Workspace `Cargo.toml:18` declares `BUSL-1.1`; see `LICENSE`. Commercial use requires separate license. Third-party licenses tracked via `deny.toml:1` (allow: MIT/Apache-2.0/BSD/etc.) and `cargo deny check`.
+## Retention
+
+The audit log is an in-memory structure plus an optional export.
+
+Operators should ship audit data to SIEM and retain it per policy.
+
+By default, retention is 30 days via `scripts/backup.sh`.
+
+## Deletion
+
+GDPR/CCPA deletion is implemented via `DELETE /sessions/:id`.
+
+That endpoint:
+
+- removes the session from memory,
+- deletes its persisted file,
+- and records the erasure itself in the Blake3-committed audit log.
+
+Running sessions must be cancelled first. Erasure is idempotent for unknown ids.
+
+Backups and SIEM exports are out of scope of the endpoint. Rotate them per
+retention policy.
+
+See `docs/commercial/TRUST_PACK.md`.
+
+## License
+
+Osmiridium is source-available under BUSL-1.1.
+
+Commercial use beyond BUSL-1.1 requires a separate license.
+
+See `docs/commercial/BUSL_TERMS.md` and `LICENSE`.
+
+Third-party licenses are tracked via `deny.toml`.
+
+See `docs/RELEASE_ENGINEERING.md`.
+
+## Transport
+
+Inter-party transport is plaintext by default today, with TLS available via config.
+
+See `docs/decisions/001-tls-default.md`.
+
+## Telemetry
+
+Osmiridium ships with zero telemetry.
+
+See `docs/compliance/zero-telemetry-proof.md`.
 
 ## Security controls
 
-Mapping to SOC2/ISO27001 is tracked in `docs/design/threat-model.md` (assets, G-1..G-5). Controls: API-key auth + rate limiting (`crates/api/src/lib.rs:68`), body limit 1 MiB, max-message-size 64 MiB (`crates/network/src/tcp.rs:89`), hash-chained audit log, panic hook (`crates/cli/src/main.rs:97`).
+Controls are mapped in `docs/design/threat-model.md`.
+
+Key controls include:
+
+- API key auth and rate limiting
+- request body limits
+- message size limits
+- Blake3-committed audit log
+- panic hook and secret zeroization
 
 ## Export control
 
-No export-controlled crypto beyond standard BN254 (ark-ff). Operators in restricted jurisdictions should review local regulations.
+No export-controlled crypto beyond standard BN254.
+
+Operators in restricted jurisdictions should review local regulations.
 
 ## Responsible disclosure
 
-See `SECURITY.md`. Do not file public issues for vulns.
+See `SECURITY.md` and `docs/security/VDP.md`.
+
+Do not file public issues for vulnerabilities.

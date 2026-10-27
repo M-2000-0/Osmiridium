@@ -222,8 +222,13 @@ impl SharingScheme for ShamirShare<Scalar> {
 
 /// Trait for Shamir sharing, extending the general sharing scheme.
 pub trait ShamirSharing: SharingScheme {
-    fn verify_share(&self, _expected_threshold: usize) -> bool {
-        true
+    /// Verify that a share is structurally consistent.
+    fn verify_share(&self, expected_threshold: usize) -> bool;
+}
+
+impl ShamirSharing for ShamirShare<Scalar> {
+    fn verify_share(&self, expected_threshold: usize) -> bool {
+        self.threshold == expected_threshold
     }
 }
 
@@ -283,5 +288,82 @@ mod tests {
         let shares = AdditiveShare::<Scalar>::split(&secret, 3, 0).unwrap();
         let recon = AdditiveShare::<Scalar>::reconstruct(&shares).unwrap();
         assert_eq!(recon, Scalar::zero());
+    }
+
+    #[test]
+    fn test_shamir_verify_share_correct_threshold() {
+        let secret = Scalar::from_u64(42);
+        let shares = ShamirShare::<Scalar>::split(&secret, 5, 2).unwrap();
+        for share in &shares {
+            assert!(share.verify_share(2));
+        }
+    }
+
+    #[test]
+    fn test_shamir_verify_share_wrong_threshold() {
+        let secret = Scalar::from_u64(42);
+        let shares = ShamirShare::<Scalar>::split(&secret, 5, 2).unwrap();
+        for share in &shares {
+            assert!(!share.verify_share(3));
+            assert!(!share.verify_share(1));
+        }
+    }
+
+    #[test]
+    fn test_additive_reconstruct_zero() {
+        let secret = Scalar::zero();
+        let shares = AdditiveShare::<Scalar>::split(&secret, 3, 0).unwrap();
+        let recon = AdditiveShare::<Scalar>::reconstruct(&shares).unwrap();
+        assert_eq!(recon, Scalar::zero());
+    }
+
+    #[test]
+    fn test_additive_reconstruct_one() {
+        let secret = Scalar::one();
+        let shares = AdditiveShare::<Scalar>::split(&secret, 3, 0).unwrap();
+        let recon = AdditiveShare::<Scalar>::reconstruct(&shares).unwrap();
+        assert_eq!(recon, Scalar::one());
+    }
+
+    #[test]
+    fn test_shamir_reconstruct_zero() {
+        let secret = Scalar::zero();
+        let shares = ShamirShare::<Scalar>::split(&secret, 5, 2).unwrap();
+        let recon = ShamirShare::<Scalar>::reconstruct(&shares[..3]).unwrap();
+        assert_eq!(recon, Scalar::zero());
+    }
+
+    #[test]
+    fn test_shamir_reconstruct_one() {
+        let secret = Scalar::one();
+        let shares = ShamirShare::<Scalar>::split(&secret, 5, 2).unwrap();
+        let recon = ShamirShare::<Scalar>::reconstruct(&shares[..3]).unwrap();
+        assert_eq!(recon, Scalar::one());
+    }
+
+    #[test]
+    fn test_additive_mul_by_zero() {
+        let secret = Scalar::from_u64(42);
+        let shares = AdditiveShare::<Scalar>::split(&secret, 3, 0).unwrap();
+        let zero = Scalar::zero();
+        let scaled: Vec<_> = shares
+            .iter()
+            .map(|s| AdditiveShare::<Scalar>::scalar_mul(s, &zero).unwrap())
+            .collect();
+        let recon = AdditiveShare::<Scalar>::reconstruct(&scaled).unwrap();
+        assert_eq!(recon, Scalar::zero());
+    }
+
+    #[test]
+    fn test_additive_mul_by_one() {
+        let secret = Scalar::from_u64(42);
+        let shares = AdditiveShare::<Scalar>::split(&secret, 3, 0).unwrap();
+        let one = Scalar::one();
+        let scaled: Vec<_> = shares
+            .iter()
+            .map(|s| AdditiveShare::<Scalar>::scalar_mul(s, &one).unwrap())
+            .collect();
+        let recon = AdditiveShare::<Scalar>::reconstruct(&scaled).unwrap();
+        assert_eq!(recon, secret);
     }
 }

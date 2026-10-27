@@ -30,6 +30,10 @@ impl Metrics {
         let active = self.active_sessions.load(Ordering::Relaxed);
         let executed = self.executed_sessions_total.load(Ordering::Relaxed);
         let limited = self.rate_limited_total.load(Ordering::Relaxed);
+        // Protocol-level counters are owned by the protocol crate and merged
+        // into the same exposition so clients (dashboards, Prometheus) need
+        // only one scrape target.
+        let protocol_text = osmiridium_protocol::ProtocolCounters::global().render();
 
         format!(
             "# HELP osmiridium_requests_total Total HTTP requests.\n\
@@ -46,8 +50,9 @@ impl Metrics {
              osmiridium_executed_sessions_total {}\n\
              # HELP osmiridium_rate_limited_total Requests rejected by rate limit.\n\
              # TYPE osmiridium_rate_limited_total counter\n\
-             osmiridium_rate_limited_total {}\n",
-            req, err, active, executed, limited
+             osmiridium_rate_limited_total {}\n\
+             {}",
+            req, err, active, executed, limited, protocol_text
         )
     }
 }

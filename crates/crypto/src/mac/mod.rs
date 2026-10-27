@@ -14,11 +14,19 @@ use serde::{Deserialize, Serialize};
 
 /// The MAC key used for authenticating shares. This is itself secret-shared
 /// among all parties and never reconstructed.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MacKey {
     /// Secret-shared components of the MAC key alpha.
     /// Each party holds alpha_i, and sum(alpha_i) = alpha.
     pub shares: Vec<Scalar>,
+}
+
+impl std::fmt::Debug for MacKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MacKey")
+            .field("num_shares", &self.shares.len())
+            .finish_non_exhaustive()
+    }
 }
 
 impl MacKey {
@@ -52,12 +60,18 @@ impl MacKey {
 }
 
 /// A MAC share for a single party. The MAC verifies that the share is correct.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MacShare {
     /// The MAC value: mac_i such that sum(mac_i) = alpha * value
     pub mac: Scalar,
     /// The key share alpha_i
     pub key_share: Scalar,
+}
+
+impl std::fmt::Debug for MacShare {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MacShare").finish_non_exhaustive()
+    }
 }
 
 impl MacShare {
@@ -68,7 +82,7 @@ impl MacShare {
 
 /// An authenticated share, combining a secret share with its MAC.
 /// This is the core data structure in SPDZ protocols.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuthenticatedShare {
     /// The secret share value
     pub share: Scalar,
@@ -76,6 +90,14 @@ pub struct AuthenticatedShare {
     pub mac: MacShare,
     /// Party ID holding this share
     pub party_id: usize,
+}
+
+impl std::fmt::Debug for AuthenticatedShare {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AuthenticatedShare")
+            .field("party_id", &self.party_id)
+            .finish_non_exhaustive()
+    }
 }
 
 impl AuthenticatedShare {
@@ -105,9 +127,17 @@ impl AuthenticatedShare {
 }
 
 /// A bundle of authenticated shares from all parties.
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 pub struct ShareBundle {
     pub shares: Vec<AuthenticatedShare>,
+}
+
+impl std::fmt::Debug for ShareBundle {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ShareBundle")
+            .field("num_shares", &self.shares.len())
+            .finish_non_exhaustive()
+    }
 }
 
 impl ShareBundle {

@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Osmiridium — Compute together. Trust no one.</title>
+<style>
+  @font-face{font-family:'Inter';font-style:normal;font-weight:100 900;font-display:swap;src:url('fonts/Inter-Variable-latin.woff2') format('woff2')}
+  @font-face{font-family:'JetBrains Mono';font-style:normal;font-weight:100 800;font-display:swap;src:url('fonts/JetBrainsMono-Variable-latin.woff2') format('woff2')}
+</style>
+<style>
+:root{
+  --bg:#000;
+  --panel:#040507;
+  --border:rgba(255,255,255,.08);
+  --border-strong:rgba(255,255,255,.16);
+  --text:#eef0f8;
+  --text-2:#a7adc3;
+  --text-3:#6d7389;
+  --accent:#2ee6a8;
+  --cyan:#3ec6ff;
+  --warn:#f7b955;
+  --err:#ff6b7a;
+  --ok-dim:rgba(46,230,168,.14);
+  --mono:'JetBrains Mono',ui-monospace,'Cascadia Mono',Menlo,Consolas,monospace;
+  --sans:'Inter',-apple-system,'Segoe UI',system-ui,Roboto,sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  font-family:var(--sans);
+  background:var(--bg);
+  color:var(--text);
+  min-height:100vh;
+  overflow-x:hidden;
+  line-height:1.5;
+}
+::selection{background:rgba(46,230,168,.25)}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+.mono{font-family:var(--mono)}
+
+/* ── nav ─────────────────────────────────────────── */
+.topbar{
+  position:sticky;top:0;z-index:50;
+  display:flex;align-items:center;gap:14px;
+  padding:14px 28px;
+  background:rgba(0,0,0,.86);
+  border-bottom:1px solid var(--border);
+}
+.mark{
+  width:34px;height:34px;border-radius:9px;flex:none;
+  background:var(--accent);color:#001a12;
+  display:grid;place-items:center;font-weight:800;font-size:15px;
+}
+.wordmark{font-weight:800;font-size:15px;letter-spacing:.14em}
+.topbar .spacer{flex:1}
+.pill{
+  font-family:var(--mono);font-size:10.5px;padding:5px 12px;border-radius:99px;
+  border:1px solid var(--border-strong);color:var(--text-2);display:inline-flex;align-items:center;gap:7px;
+}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--text-3);flex:none}
+.pill.live .dot{background:var(--accent);box-shadow:0 0 6px rgba(46,230,168,.7)}
+.pill.off .dot{background:var(--err)}
+.cta-top{
+  font-family:var(--mono);font-size:11px;font-weight:600;color:#001a12;
+  background:var(--accent);border-radius:9px;padding:8px 14px;
+}
+.cta-top:hover{text-decoration:none;filter:brightness(1.08)}
+
+/* ── hero ────────────────────────────────────────── */
+.hero{max-width:1060px;margin:0 auto;padding:96px 28px 72px}
+.hero .kicker{
+  font-family:var(--mono);font-size:11px;letter-spacing:.22em;color:var(--accent);
+  margin-bottom:22px;
+}
+.hero h1{
+  font-size:clamp(38px,6vw,64px);line-height:1.04;font-weight:800;letter-spacing:-.02em;
+  max-width:820px;
+}
+.hero h1 .accent{color:var(--accent)}
+.hero .sub{
+  margin-top:26px;font-size:17px;color:var(--text-2);max-width:640px;
+}
+.hero .sub b{color:var(--text);font-weight:600}
+.hero-actions{display:flex;gap:12px;margin-top:36px;flex-wrap:wrap;align-items:center}
+.btn-primary{
+  font-family:var(--mono);font-size:12.5px;font-weight:700;color:#001a12;
+  background:var(--accent);border-radius:11px;padding:13px 22px;display:inline-block;
+}
+.btn-primary:hover{text-decoration:none;filter:brightness(1.08)}
+.btn-ghost{
+  font-family:var(--mono);font-size:12.5px;font-weight:600;color:var(--text);
+  border:1px solid var(--border-strong);border-radius:11px;padding:13px 22px;display:inline-block;
+}
+.btn-ghost:hover{text-decoration:none;border-color:var(--accent);color:var(--accent)}
+
+/* ── live stats strip ────────────────────────────── */
+.stats{
+  max-width:1060px;margin:0 auto;padding:0 28px 84px;
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;
+}
+.stat{
+  background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:16px 18px;
+}
+.stat .n{font-family:var(--mono);font-size:26px;font-weight:700;color:var(--text)}
+.stat .n.ok{color:var(--accent)}
+.stat .l{font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;color:var(--text-3);margin-top:6px}
+
+/* ── sections ────────────────────────────────────── */
+section{max-width:1060px;margin:0 auto;padding:70px 28px;border-top:1px solid var(--border)}
+.sec-kicker{font-family:var(--mono);font-size:10.5px;letter-spacing:.22em;color:var(--text-3);margin-bottom:14px}
+h2{font-size:clamp(24px,3.4vw,34px);font-weight:800;letter-spacing:-.015em;margin-bottom:14px}
+.lede{color:var(--text-2);max-width:660px;font-size:15.5px}
+
+/* three laws */
+.laws{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-top:38px}
+.law{
+  background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:24px 22px;
+}
+.law .no{font-family:var(--mono);font-size:11px;color:var(--accent);letter-spacing:.18em;margin-bottom:14px}
+.law h3{font-size:16.5px;font-weight:700;margin-bottom:10px}
+.law p{font-size:13.5px;color:var(--text-2)}
+.law p b{color:var(--text);font-weight:600}
+
+/* protocol story */
+.protocol{
+  margin-top:38px;background:var(--panel);border:1px solid var(--border);border-radius:14px;
+  padding:28px;font-family:var(--mono);font-size:13px;line-height:2.1;color:var(--text-2);
+}
+.protocol .step{display:flex;gap:14px;align-items:baseline}
+.protocol .step .k{color:var(--accent);flex:none;width:34px}
+.protocol .step b{color:var(--text);font-weight:600}
+
+/* live verification panel */
+.verify-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:38px}
+@media(max-width:720px){.verify-grid{grid-template-columns:1fr}}
+.vcard{
+  background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:22px;
+}
+.vcard h4{font-family:var(--mono);font-size:10.5px;letter-spacing:.18em;color:var(--text-3);margin-bottom:16px}
+.vrow{display:flex;justify-content:space-between;align-items:baseline;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.045);font-family:var(--mono);font-size:12px}
+.vrow:last-child{border-bottom:none}
+.vrow .v{color:var(--accent);font-weight:700}
+.vrow .v.neutral{color:var(--text)}
+.vrow .v.warn{color:var(--warn)}
+.vrow a{color:inherit;text-decoration:none;border-bottom:1px dotted var(--text-3)}
+.vrow a:hover{color:var(--accent);border-bottom-color:var(--accent)}
+.vnote{font-size:11.5px;color:var(--text-3);margin-top:14px;line-height:1.6}
+
+/* honesty block */
+.honest{
+  margin-top:38px;border:1px solid rgba(247,185,85,.3);border-radius:14px;padding:22px 24px;
+  background:rgba(247,185,85,.05);
+}
+.honest h4{font-family:var(--mono);font-size:10.5px;letter-spacing:.18em;color:var(--warn);margin-bottom:12px}
+.honest ul{list-style:none}
+.honest li{font-size:13.5px;color:var(--text-2);padding:5px 0}
+.honest li::before{content:"— ";color:var(--warn);font-family:var(--mono)}
+
+/* footer */
+footer{
+  border-top:1px solid var(--border);
+  padding:40px 28px 60px;text-align:center;
+}
+footer .line{font-family:var(--mono);font-size:12px;color:var(--text-2)}
+footer .line b{color:var(--accent)}
+footer .meta{font-family:var(--mono);font-size:10.5px;color:var(--text-3);margin-top:14px}
+footer .links{margin-top:18px;display:flex;gap:22px;justify-content:center;font-family:var(--mono);font-size:11px}
+
+/* toast for demo launcher */
+#toast{
+  position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(80px);
+  background:var(--panel);border:1px solid var(--accent);border-radius:12px;
+  padding:12px 20px;font-family:var(--mono);font-size:12px;z-index:99;
+  transition:transform .35s cubic-bezier(.16,1,.3,1);color:var(--text-2);
+  max-width:90vw;
+}
+#toast.show{transform:translateX(-50%) translateY(0)}
+#toast b{color:var(--accent)}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="mark">◆</div>
+  <div class="wordmark">OSMIRIDIUM</div>
+  <div class="spacer"></div>
+  <span class="pill off" id="connPill"><span class="dot"></span><span id="connText">CONNECTING</span></span>
+  <a class="cta-top" href="/index.html">Open console ↗</a>
+</header>
+
+<div class="hero">
+  <div class="kicker">SECURE MULTI-PARTY COMPUTATION · SPDZ · MALICIOUS SECURITY</div>
+  <h1>Compute together.<br><span class="accent">Trust no one.</span><br>Not even us.</h1>
+  <p class="sub">
+    Osmiridium lets parties run computations over <b>private inputs that never arrive anywhere</b> —
+    not to the other parties, not to the coordinator, not to us. Additive shares in,
+    MAC-verified results out. <b>Zero telemetry. Source-auditable. Air-gap ready.</b>
+  </p>
+  <div class="hero-actions">
+    <a class="btn-primary" href="#" onclick="startDemo();return false">▶ Run a 3-party computation</a>
+    <a class="btn-ghost" href="/index.html">Read the live console</a>
+  </div>
+</div>
+
+<div class="stats">
+  <div class="stat"><div class="n ok" id="sHealth">—</div><div class="l">API STATUS</div></div>
+  <div class="stat"><div class="n" id="sActive">—</div><div class="l">ACTIVE SESSIONS</div></div>
+  <div class="stat"><div class="n" id="sExecuted">—</div><div class="l">SESSIONS EXECUTED</div></div>
+  <div class="stat"><div class="n" id="sGates">—</div><div class="l">GATES EVALUATED</div></div>
+  <div class="stat"><div class="n ok" id="sMacs">—</div><div class="l">MAC CHECKS PASSED</div></div>
+  <div class="stat"><div class="n ok" id="sErrors">0</div><div class="l">REQUEST ERRORS</div></div>
+  <div class="stat"><div class="n ok" id="sTelemetry">0</div><div class="l">CALLS HOME, EVER</div></div>
+</div>
+
+<section>
+  <div class="sec-kicker">THE THREE LAWS</div>
+  <h2>Every ecosystem burned you. We built the anti-ecosystem.</h2>
+  <p class="lede">Apple is praised for privacy and damned for lock-in. Android for freedom and damned for
+  data collection. Windows for power and damned for monetizing the OS. The lesson generalizes — so we
+  wrote it down as law, not slogan.</p>
+  <div class="laws">
+    <div class="law">
+      <div class="no">LAW 01</div>
+      <h3>Never monetize the trust layer</h3>
+      <p>The coordinator is a <b>dumb, honest referee</b>: it sees additive shares and MACs, never inputs.
+      No telemetry, no analytics funnel, no "AI features" pushed into the protocol. The console runs
+      <b>fully offline</b> — enforced by a CI check, not a promise.</p>
+    </div>
+    <div class="law">
+      <div class="no">LAW 02</div>
+      <h3>Exit is a feature</h3>
+      <p>Sessions, results, and audit logs are <b>plain JSON in open formats</b>. Identity is portable
+      Ed25519. The protocol spec is public — a compatible implementation is possible, and we say so.
+      <b>You can leave with everything, any time.</b></p>
+    </div>
+    <div class="law">
+      <div class="no">LAW 03</div>
+      <h3>One protocol story</h3>
+      <p>No protocol zoo, no config matrix. <b>SPDZ-family, malicious security, MAC-verified</b> —
+      decided for you, with numbers attached. Defaults are a kindness; option grids are a defect.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-kicker">HOW IT WORKS</div>
+  <h2>The whole pitch fits in four lines</h2>
+  <div class="protocol">
+    <div class="step"><span class="k">01/</span><span>Each party <b>splits its input into additive shares</b> — no party, and no server, ever holds the input.</span></div>
+    <div class="step"><span class="k">02/</span><span>The offline phase precomputes <b>Beaver triples and MAC key shares</b> (PRSS + OT).</span></div>
+    <div class="step"><span class="k">03/</span><span>The online phase evaluates the circuit on shares while <b>MACs authenticate every wire</b>.</span></div>
+    <div class="step"><span class="k">04/</span><span>Verification: any tampering — by a party, the coordinator, anyone — <b>fails the MAC check</b>. Tampering is not hidden; it is detectable.</span></div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-kicker">LIVE FROM THE API</div>
+  <h2>Don't take our word. Verify.</h2>
+  <p class="lede">The numbers below are polled from the running coordinator right now — the same endpoint
+  your console uses. If this page lies, the API contract is right there in <a class="mono" href="/repo/docs/api/openapi.yaml">docs/api/openapi.yaml</a>.</p>
+  <div class="verify-grid">
+    <div class="vcard">
+      <h4>COORDINATOR · LIVE</h4>
+      <div class="vrow"><span><a href="/repo/docs/api/openapi.yaml" title="OpenAPI contract: docs/api/openapi.yaml">version</a></span><span class="v" id="vVersion">—</span></div>
+      <div class="vrow"><span><a href="/repo/README.md" title="README: API endpoints &amp; health contract">api status</a></span><span class="v" id="vHealth">—</span></div>
+      <div class="vrow"><span><a href="/metrics" title="live Prometheus metrics endpoint">active sessions</a></span><span class="v neutral" id="vActive">—</span></div>
+      <div class="vrow"><span><a href="/metrics" title="live Prometheus metrics endpoint">executed (total)</a></span><span class="v neutral" id="vExec">—</span></div>
+      <div class="vrow"><span><a href="/metrics" title="live Prometheus metrics endpoint">gates evaluated (total)</a></span><span class="v neutral" id="vGates">—</span></div>
+      <div class="vrow"><span><a href="/metrics" title="live Prometheus metrics endpoint">MAC checks (pass / fail)</a></span><span class="v" id="vMac">—</span></div>
+      <div class="vrow"><span><a href="/metrics" title="live Prometheus metrics endpoint">request errors</a></span><span class="v" id="vErr">—</span></div>
+      <div class="vrow"><span><a href="/metrics" title="live Prometheus metrics endpoint">rate-limited</a></span><span class="v warn" id="vRate">—</span></div>
+      <div class="vnote">Live rows poll <a class="mono" href="/metrics">GET /metrics</a> (Prometheus format) — auth-exempt by design, meant to be firewalled internally; this page reads it because it runs beside the coordinator. Gate and MAC counters are incremented by the <a class="mono" href="/repo/crates/protocol/src/spdz.rs">protocol crate itself</a> during real executions, then merged into the exposition by the API.</div>
+    </div>
+    <div class="vcard">
+      <h4>GUARANTEES · BY CONSTRUCTION</h4>
+      <div class="vrow"><span><a href="/repo/crates/coordinator/src/lib.rs" title="Coordinator source: sessions hold shares &amp; MACs, never inputs">inputs visible to coordinator</a></span><span class="v">never</span></div>
+      <div class="vrow"><span><a href="/repo/crates/cli/src/main.rs" title="the only outbound HTTP client in the workspace — user-directed API calls">telemetry endpoints in binary</a></span><span class="v">0</span></div>
+      <div class="vrow"><span><a href="/repo/crates/crypto/src/mac/mod.rs" title="MacShare::verify_all — every wire authenticated">MAC check on every wire</a></span><span class="v">yes</span></div>
+      <div class="vrow"><span><a href="/repo/crates/coordinator/src/audit.rs" title="append-only AuditLog + Blake3 commitment (AuditLog::commitment)">audit log integrity</a></span><span class="v">Blake3 commitment</span></div>
+      <div class="vrow"><span><a href="/repo/scripts/check_offline_dashboards.py" title="CI smoke check: dashboards must reference zero external resources">external CDN calls (CI-enforced)</a></span><span class="v">0</span></div>
+      <div class="vrow"><span><a href="/repo/CONTRIBUTING.md" title="run it yourself: cargo test --workspace">tests passing</a></span><span class="v neutral">129</span></div>
+      <div class="vnote">"0 calls home" is auditable: the only HTTP client in the workspace is the
+      CLI talking to <em>your own</em> coordinator (<span class="mono">crates/cli/src/main.rs</span>). Run
+      <span class="mono">cargo test --workspace</span> for the test count — every number on this page is a claim you can check.</div>
+    </div>
+  </div>
+  <div class="honest">
+    <h4>WHAT WE WON'T PRETEND</h4>
+    <ul>
+      <li>This is alpha software (v0.1.0-alpha). It is not audited. It is not production-hardened.</li>
+      <li><span class="mono">DELETE /sessions/:id</span> erases sessions (right to erasure) — but backups and SIEM exports are outside its reach; rotate them yourself.</li>
+      <li>License is BUSL-1.1 — <a href="/repo/LICENSE">source-available, not open-source</a>. We say so even when it's inconvenient.</li>
+      <li>Benchmark numbers depend on your hardware; run <span class="mono">osmiridium-cli bench</span> for yours.</li>
+    </ul>
+  </div>
+</section>
+
+<footer>
+  <div class="line">Osmiridium — <b>compute together, trust no one.</b></div>
+  <div class="links">
+    <a href="/index.html">Console</a>
+    <a href="/redesign/">Console v2</a>
+    <a href="https://github.com" rel="noopener">Source</a>
+    <a href="#" onclick="alert('See SECURITY.md — do not open public issues for vulnerabilities.');return false">Report a vulnerability</a>
+  </div>
+  <div class="meta">SPDZ-family MPC · malicious security · BUSL-1.1 · zero telemetry · self-hosted fonts · no CDN</div>
+</footer>
+
+<div id="toast"></div>
+
+<script>
+const API = (localStorage.getItem('osmo_api') || 'http://localhost:18080').replace(/\/$/, '');
+const KEY = localStorage.getItem('osmo_key') || 'changeme';
+/* /metrics row links live on the API origin, not this static host — repoint them */
+document.querySelectorAll('a[href="/metrics"]').forEach(a => {
+  a.href = API + '/metrics'; a.target = '_blank'; a.rel = 'noopener';
+});
+const apiHeaders = () => ({'Content-Type': 'application/json', 'x-api-key': KEY});
+const $ = id => document.getElementById(id);
+
+function setConn(state, text){
+  const pill = $('connPill');
+  pill.className = 'pill ' + state;
+  $('connText').textContent = text;
+}
+
+/* Prometheus text parser for the handful of metrics we surface */
+function parseProm(text){
+  const out = {};
+  for(const m of text.matchAll(/^(osmiridium_[a-z_]+)\s+([0-9.]+)$/gm)) out[m[1]] = parseFloat(m[2]);
+  return out;
+}
+
+async function poll(){
+  try{
+    const [h, m] = await Promise.all([
+      fetch(API + '/health').then(r => r.json()),
+      fetch(API + '/metrics').then(r => r.text())
+    ]);
+    const met = parseProm(m);
+    setConn('live', 'LIVE · v' + (h.version || '?'));
+    $('sHealth').textContent = 'UP';
+    $('vVersion').textContent = 'v' + (h.version || '?');
+    $('vHealth').textContent = h.status || 'ok';
+    $('sActive').textContent = met.osmiridium_active_sessions ?? 0;
+    $('vActive').textContent = met.osmiridium_active_sessions ?? 0;
+    $('sExecuted').textContent = met.osmiridium_executed_sessions_total ?? 0;
+    $('vExec').textContent = met.osmiridium_executed_sessions_total ?? 0;
+    $('sErrors').textContent = met.osmiridium_request_errors_total ?? 0;
+    $('vErr').textContent = met.osmiridium_request_errors_total ?? 0;
+    $('vRate').textContent = met.osmiridium_rate_limited_total ?? 0;
+    $('sGates').textContent = met.osmiridium_protocol_gates_evaluated_total ?? 0;
+    $('vGates').textContent = met.osmiridium_protocol_gates_evaluated_total ?? 0;
+    const macOk = met.osmiridium_protocol_macs_authenticated_total ?? 0;
+    const macFail = met.osmiridium_protocol_mac_failures_total ?? 0;
+    $('sMacs').textContent = macOk;
+    $('vMac').textContent = macOk + ' / ' + macFail;
+  }catch(e){
+    setConn('off', 'API OFFLINE — STATS PAUSED');
+  }
+}
+poll();
+setInterval(poll, 3000);
+
+/* one-click demo: create + execute a real 3-party session through the API */
+async function startDemo(){
+  const toast = $('toast');
+  toast.innerHTML = 'creating session…';
+  toast.classList.add('show');
+  try{
+    const r = await fetch(API + '/sessions', {
+      method: 'POST',
+      headers: apiHeaders(),
+      body: JSON.stringify({name: 'launch-demo', num_parties: 3})
+    });
+    if(!r.ok) throw new Error(await r.text());
+    const s = await r.json();
+    const id = s.id || s.session_id;
+    toast.innerHTML = 'session <b>' + String(id).slice(0,8) + '</b> created · registering 3 parties…';
+    for(let i = 0; i < 3; i++){
+      const p = await fetch(API + '/sessions/' + id + '/participants', {
+        method: 'POST', headers: apiHeaders(),
+        body: JSON.stringify({party_id: i, name: 'party-' + i, endpoint: '127.0.0.1:' + (9000 + i), role: 'DataProvider'})
+      });
+      if(!p.ok) throw new Error('party ' + i + ' rejected (' + p.status + ')');
+    }
+    toast.innerHTML = 'session <b>' + String(id).slice(0,8) + '</b> ready · executing…';
+    const e = await fetch(API + '/sessions/' + id + '/execute', {method: 'POST', headers: apiHeaders(), body: '{}'});
+    const j = await e.json();
+    if(!e.ok) throw new Error(j.message || e.status);
+    const outs = j.results || [];
+    toast.innerHTML = outs.length
+      ? 'done — MAC-verified outputs: <b>' + outs.join(', ') + '</b> · open the console to inspect'
+      : 'done — <b>circuit executed, MACs verified</b> (default circuit has no outputs) · open the console to inspect';
+    setTimeout(() => toast.classList.remove('show'), 6000);
+  }catch(err){
+    toast.innerHTML = '<b>demo needs the local coordinator</b> — start it with <b>osmiridium-cli verify</b> (' + String(err.message||err).slice(0,60) + ')';
+    setTimeout(() => toast.classList.remove('show'), 6000);
+  }
+}
+</script>
+</body>
+</html>

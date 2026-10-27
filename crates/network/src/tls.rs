@@ -47,7 +47,7 @@ impl TlsConfig {
             key_pem: String::new(),
         })?;
 
-        let verifier = Arc::new(FingerprintVerifier::new(pinned_fingerprints.clone()));
+        let verifier = Arc::new(FingerprintVerifier::new(pinned_fingerprints.clone())?);
         let client = ClientConfig::builder()
             .dangerous()
             .with_custom_certificate_verifier(verifier)
@@ -82,11 +82,14 @@ pub struct FingerprintVerifier {
 }
 
 impl FingerprintVerifier {
-    pub fn new(pins: Vec<[u8; 32]>) -> Self {
-        let provider = rustls::crypto::CryptoProvider::get_default()
-            .expect("crypto provider not installed; install ring provider");
+    pub fn new(pins: Vec<[u8; 32]>) -> NetworkResult<Self> {
+        let provider = rustls::crypto::CryptoProvider::get_default().ok_or_else(|| {
+            NetworkError::Connection(
+                "crypto provider not installed; install ring provider".to_string(),
+            )
+        })?;
         let algorithms = provider.signature_verification_algorithms;
-        Self { pins, algorithms }
+        Ok(Self { pins, algorithms })
     }
 }
 

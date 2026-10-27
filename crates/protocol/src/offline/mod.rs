@@ -377,4 +377,47 @@ mod tests {
         let reconstructed = bundle.reconstruct().unwrap();
         assert_eq!(reconstructed, Scalar::from_u64(100));
     }
+
+    #[test]
+    fn test_tampered_triple_a_shares_detected() {
+        let config = PreprocessingConfig {
+            num_parties: 3,
+            num_triples: 1,
+            ..Default::default()
+        };
+        let offline = OfflinePhase::new(config, 0);
+        let alpha = Scalar::from_u64(123);
+        let mut triples = offline.generate_triples(alpha, alpha, 0, 1).unwrap();
+        // Tamper with a_shares
+        triples[0].a_shares[0].share = Scalar::from_u64(999);
+        assert!(triples[0].verify().is_err());
+    }
+
+    #[test]
+    fn test_tampered_triple_b_shares_detected() {
+        let config = PreprocessingConfig {
+            num_parties: 3,
+            num_triples: 1,
+            ..Default::default()
+        };
+        let offline = OfflinePhase::new(config, 0);
+        let alpha = Scalar::from_u64(123);
+        let mut triples = offline.generate_triples(alpha, alpha, 0, 1).unwrap();
+        triples[0].b_shares[0].mac.mac = Scalar::from_u64(999);
+        assert!(triples[0].verify().is_err());
+    }
+
+    #[test]
+    fn test_tampered_triple_c_shares_detected() {
+        let config = PreprocessingConfig {
+            num_parties: 3,
+            num_triples: 1,
+            ..Default::default()
+        };
+        let offline = OfflinePhase::new(config, 0);
+        let alpha = Scalar::from_u64(123);
+        let mut triples = offline.generate_triples(alpha, alpha, 0, 1).unwrap();
+        triples[0].c_shares[0].share = Scalar::from_u64(999);
+        assert!(triples[0].verify().is_err());
+    }
 }

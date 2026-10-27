@@ -72,7 +72,8 @@ enum Commands {
         #[arg(short, long, default_value_t = 3)]
         parties: usize,
     },
-    /// Run the API server (REST + gRPC) with optional TLS
+    /// Run the API server (REST + gRPC) with optional TLS (alias: serve)
+    #[command(visible_alias = "serve")]
     Verify {
         /// Listen address
         #[arg(short, long, default_value = "0.0.0.0")]
@@ -182,21 +183,64 @@ async fn main() -> anyhow::Result<()> {
         }
         Commands::Config => {
             let config = config::Config::from_env_with_file(cli.config.as_deref());
+            // Resolve effective config source for display (explicit flag > env > auto-discovered > defaults).
+            let effective_file = cli
+                .config
+                .clone()
+                .or_else(|| std::env::var("OSMOSMPC_CONFIG").ok())
+                .or_else(|| {
+                    ["./config.toml", "./osmiridium.toml", "./data/config.toml"]
+                        .into_iter()
+                        .find(|p| std::path::Path::new(p).exists())
+                        .map(|s| s.to_string())
+                });
             println!(
-                "Listen: {}:{}\nParties: {}\nParty ID: {}\nTLS: {}\nSecurity bits: {}\nMax rounds: {}\nMalicious: {}\nAPI: {} @ {}:{}\nConfig file: {}\n",
+                "Listen: {}:{}\nParties: {}\nParty ID: {}\nTLS: {} (certs: {})\nSecurity bits: {}\nMax rounds: {}\nMalicious: {}\nAPI: {} @ {}:{}\nConfig file: {}\n",
                 config.network.listen_addr,
                 config.network.listen_port,
                 config.network.num_parties,
                 config.network.party_id,
-                config.network.tls_enabled,
+                if config.network.tls_enabled {
+                    "enabled"
+                } else {
+                    "disabled (plaintext)"
+                },
+                config.network.cert_dir,
                 config.protocol.security_bits,
                 config.protocol.max_rounds,
                 config.protocol.malicious,
                 if config.api.enabled { "enabled" } else { "disabled" },
                 config.api.listen_addr,
                 config.api.listen_port,
-                cli.config.as_deref().unwrap_or("(auto)")
+                effective_file.as_deref().unwrap_or("(defaults + env)"),
             );
+            // Validation: fail-safe surface for misconfiguration.
+            let errors = config.validate();
+            if errors.is_empty() {
+                println!("Config: valid");
+            } else {
+                println!("Config: INVALID");
+                for e in &errors {
+                    println!("  - {}", e);
+                }
+            }
+            // Security checklist: warn on hurried-deployment defaults.
+            let api_key = std::env::var("OSMOSMPC_API_KEY").unwrap_or_else(|_| "changeme".into());
+            if api_key == "changeme" || api_key.is_empty() {
+                println!("WARN: OSMOSMPC_API_KEY is default/empty — set a random key (docs/troubleshooting.md#auth)");
+            }
+            if !config.network.tls_enabled {
+                println!("WARN: TLS disabled — bind 127.0.0.1 for local dev or enable TLS for remote traffic (docs/design/threat-model.md G-1)");
+                println!("WARN: /metrics is auth-exempt — firewall internally");
+            }
+            if std::env::var("OSMOSMPC_DATA_DIR").is_err() {
+                println!(
+                    "WARN: OSMOSMPC_DATA_DIR unset — sessions are ephemeral (set for persistence)"
+                );
+            }
+            if !errors.is_empty() {
+                anyhow::bail!("invalid configuration ({} error(s))", errors.len());
+            }
         }
     }
 

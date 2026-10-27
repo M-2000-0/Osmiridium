@@ -65,6 +65,7 @@ impl Default for Config {
 
 impl Config {
     /// Load configuration from environment variables.
+    #[allow(dead_code)]
     pub fn from_env() -> Self {
         Self::from_env_with_file(None)
     }
@@ -241,5 +242,92 @@ impl Config {
     pub fn peer_endpoint(&self, party_id: usize) -> String {
         let port = self.network.listen_port + party_id as u16;
         format!("127.0.0.1:{}", port)
+    }
+
+    /// Validate the configuration and return a list of errors.
+    /// An empty Vec means the config is valid.
+    #[allow(dead_code)]
+    pub fn validate(&self) -> Vec<String> {
+        let mut errors = Vec::new();
+
+        if self.network.num_parties < 2 {
+            errors.push("network.num_parties must be at least 2".to_string());
+        }
+        if self.network.party_id >= self.network.num_parties {
+            errors.push(format!(
+                "network.party_id ({}) must be < num_parties ({})",
+                self.network.party_id, self.network.num_parties
+            ));
+        }
+        if self.network.listen_port == 0 {
+            errors.push("network.listen_port must be non-zero".to_string());
+        }
+        if self.network.tls_enabled && self.network.cert_dir.is_empty() {
+            errors.push("network.cert_dir must be set when TLS is enabled".to_string());
+        }
+        if self.protocol.security_bits < 80 {
+            errors.push("protocol.security_bits must be at least 80".to_string());
+        }
+        if self.protocol.max_rounds == 0 {
+            errors.push("protocol.max_rounds must be non-zero".to_string());
+        }
+        if self.api.enabled && self.api.listen_port == 0 {
+            errors.push("api.listen_port must be non-zero when API is enabled".to_string());
+        }
+
+        errors
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_default_config_valid() {
+        let config = Config::default();
+        assert!(config.validate().is_empty());
+    }
+
+    #[test]
+    fn test_invalid_party_id() {
+        let mut config = Config::default();
+        config.network.party_id = 5;
+        config.network.num_parties = 3;
+        let errors = config.validate();
+        assert!(errors.iter().any(|e| e.contains("party_id")));
+    }
+
+    #[test]
+    fn test_invalid_num_parties() {
+        let mut config = Config::default();
+        config.network.num_parties = 1;
+        let errors = config.validate();
+        assert!(errors.iter().any(|e| e.contains("num_parties")));
+    }
+
+    #[test]
+    fn test_tls_without_cert_dir() {
+        let mut config = Config::default();
+        config.network.tls_enabled = true;
+        config.network.cert_dir = String::new();
+        let errors = config.validate();
+        assert!(errors.iter().any(|e| e.contains("cert_dir")));
+    }
+
+    #[test]
+    fn test_low_security_bits() {
+        let mut config = Config::default();
+        config.protocol.security_bits = 40;
+        let errors = config.validate();
+        assert!(errors.iter().any(|e| e.contains("security_bits")));
+    }
+
+    #[test]
+    fn test_zero_max_rounds() {
+        let mut config = Config::default();
+        config.protocol.max_rounds = 0;
+        let errors = config.validate();
+        assert!(errors.iter().any(|e| e.contains("max_rounds")));
     }
 }

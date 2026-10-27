@@ -1,31 +1,30 @@
-openapi: "3.0.3"
+openapi: 3.0.3
 info:
-  title: Osmiridium SMPC API
+  title: Osmiridium API
+  version: 0.1.0-alpha
   description: |
-    REST API for the Osmiridium secure multi-party computation platform.
-    Manages sessions, participants, and computation execution.
-  version: "0.1.0-alpha"
-  license:
-    name: BUSL-1.1
-    url: https://github.com/osmiridium/osmiridium/blob/main/LICENSE
+    Multi-party computation coordinator API. Sessions, participants,
+    execution, results, and audit export.
+
+    Auth: `x-api-key` header or `Authorization: Bearer <key>`.
+    Rate limited per IP (default 60 req/min).
 
 servers:
-  - url: http://localhost:9000
-    description: Local development server
+  - url: http://localhost:8080
+    description: Local dev
+  - url: https://api.osmiridium.tech
+    description: Production (when deployed)
 
 security:
-  - ApiKeyAuth: []
+  - ApiKey: []
 
 paths:
   /health:
     get:
-      summary: Health check
-      description: Returns server health status and version.
-      tags: [Health]
-      security: []
+      summary: Liveness
       responses:
-        "200":
-          description: Server is healthy
+        '200':
+          description: OK
           content:
             application/json:
               schema:
@@ -34,259 +33,199 @@ paths:
                   status:
                     type: string
                     example: ok
-                  version:
-                    type: string
-                    example: "0.1.0-alpha"
 
   /metrics:
     get:
-      summary: Prometheus metrics
-      description: Returns metrics in Prometheus text format.
-      tags: [Metrics]
-      security: []
+      summary: Metrics (internal)
+      description: Put behind internal firewall in production.
       responses:
-        "200":
-          description: Metrics in Prometheus format
-          content:
-            text/plain:
-              schema:
-                type: string
+        '200':
+          description: Metrics payload
 
   /sessions:
     get:
       summary: List sessions
-      description: Returns all sessions.
-      tags: [Sessions]
+      parameters:
+        - name: state
+          in: query
+          schema:
+            type: string
       responses:
-        "200":
-          description: List of sessions
+        '200':
+          description: Sessions
           content:
             application/json:
               schema:
                 type: array
                 items:
-                  $ref: "#/components/schemas/SessionInfo"
+                  $ref: '#/components/schemas/Session'
+
     post:
       summary: Create session
-      description: Creates a new computation session.
-      tags: [Sessions]
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/CreateSessionRequest"
+              $ref: '#/components/schemas/CreateSessionRequest'
       responses:
-        "201":
-          description: Session created
+        '201':
+          description: Created
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/SessionInfo"
-        "400":
-          $ref: "#/components/responses/BadRequest"
+                $ref: '#/components/schemas/Session'
 
   /sessions/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
     get:
       summary: Get session
-      description: Returns session details.
-      tags: [Sessions]
-      parameters:
-        - $ref: "#/components/parameters/SessionId"
       responses:
-        "200":
-          description: Session details
+        '200':
+          description: Session
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/SessionInfo"
-        "404":
-          $ref: "#/components/responses/NotFound"
+                $ref: '#/components/schemas/Session'
+        '404':
+          description: Not found
+    delete:
+      summary: Erase session
+      description: |
+        Removes session from memory and deletes its persisted file.
+        Running sessions must be cancelled first (409). Idempotent 404.
+        Erasure metadata stays in the audit log.
+      responses:
+        '204':
+          description: Erased
+        '409':
+          description: Must cancel running session first
+        '404':
+          description: Not found (idempotent)
 
   /sessions/{id}/participants:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      summary: List participants
+      responses:
+        '200':
+          description: Participants
     post:
       summary: Add participant
-      description: Adds a participant to a session.
-      tags: [Participants]
-      parameters:
-        - $ref: "#/components/parameters/SessionId"
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/AddParticipantRequest"
+              $ref: '#/components/schemas/AddParticipantRequest'
       responses:
-        "200":
-          description: Participant added
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/Conflict"
+        '201':
+          description: Added
 
   /sessions/{id}/execute:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
     post:
       summary: Execute session
-      description: Executes the computation for a session.
-      tags: [Execution]
-      parameters:
-        - $ref: "#/components/parameters/SessionId"
+      description: |
+        Runs the session default circuit (sum-then-square). Non-empty JSON
+        body is rejected in v0.1.0-alpha. Custom circuits use the CLI path.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
       responses:
-        "200":
-          description: Execution completed
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ExecuteResponse"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "500":
-          $ref: "#/components/responses/InternalError"
+        '200':
+          description: Executing
+        '422':
+          description: Custom circuit not supported over REST yet
+        '500':
+          description: Execution error
 
   /sessions/{id}/results:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
     get:
       summary: Get results
-      description: Returns execution results for a completed session.
-      tags: [Execution]
-      parameters:
-        - $ref: "#/components/parameters/SessionId"
       responses:
-        "200":
-          description: Execution results
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ExecuteResponse"
-        "404":
-          $ref: "#/components/responses/NotFound"
+        '200':
+          description: Results
+        '404':
+          description: Not found
 
-  /sessions/{id}/cancel:
-    post:
-      summary: Cancel session
-      description: Cancels a pending or configured session.
-      tags: [Sessions]
-      parameters:
-        - $ref: "#/components/parameters/SessionId"
+  /sessions/{id}/audit:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      summary: Export audit log
       responses:
-        "200":
-          description: Session cancelled
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/Conflict"
+        '200':
+          description: JSON-lines audit export
 
 components:
   securitySchemes:
-    ApiKeyAuth:
+    ApiKey:
       type: apiKey
       in: header
       name: x-api-key
-      description: API key for authentication
-
-  parameters:
-    SessionId:
-      name: id
-      in: path
-      required: true
-      schema:
-        type: string
-        format: uuid
-      description: Session UUID
-
   schemas:
-    SessionInfo:
+    Session:
       type: object
       properties:
         id:
           type: string
           format: uuid
-        name:
+        state:
           type: string
-        status:
-          type: string
-          enum: [Created, Configured, Running, Completed, Failed, Cancelled]
-        num_participants:
-          type: integer
-
-    CreateSessionRequest:
-      type: object
-      required: [name, num_parties]
-      properties:
-        name:
-          type: string
-          minLength: 1
-          maxLength: 128
+          enum: [Pending, Running, Completed, Errored, Cancelled]
         num_parties:
           type: integer
-          minimum: 2
-          maximum: 64
-
+        created_at:
+          type: string
+    CreateSessionRequest:
+      type: object
+      properties:
+        num_parties:
+          type: integer
+          default: 3
     AddParticipantRequest:
       type: object
       required: [party_id, name, endpoint, role]
       properties:
         party_id:
-          type: integer
-          minimum: 0
+          type: string
         name:
           type: string
-          minLength: 1
-          maxLength: 128
         endpoint:
           type: string
-          description: "host:port format"
-          maxLength: 256
+          example: 127.0.0.1:9000
         role:
           type: string
-          enum: [DataProvider, ComputationRunner, Auditor, Administrator]
-
-    ExecuteResponse:
-      type: object
-      properties:
-        results:
-          type: array
-          items:
-            type: string
-          description: Hex-encoded output values
-
-    ErrorResponse:
-      type: object
-      properties:
-        error:
-          type: string
-        code:
-          type: integer
-        message:
-          type: string
-        details:
-          type: string
-
-  responses:
-    BadRequest:
-      description: Invalid request
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/ErrorResponse"
-    NotFound:
-      description: Resource not found
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/ErrorResponse"
-    Conflict:
-      description: Conflict with current state
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/ErrorResponse"
-    InternalError:
-      description: Internal server error
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/ErrorResponse"

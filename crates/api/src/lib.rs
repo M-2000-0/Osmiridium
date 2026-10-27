@@ -11,18 +11,24 @@
 
 use axum::{
     extract::{Json, Path, State},
-    http::{HeaderMap, StatusCode},
+    http::{header, HeaderMap, Method, StatusCode},
     middleware::{self, Next},
-    response::Response,
-    routing::{get, post},
+    response::{IntoResponse, Response},
+    routing::{delete, get, post},
     Router,
 };
 use osmiridium_coordinator::Coordinator;
+use osmiridium_protocol::crypto::field::Scalar;
 use osmiridium_protocol::ArithmeticCircuit;
+use osmiridium_protocol::Gate;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tokio::sync::Mutex;
-use tower_http::{limit::RequestBodyLimitLayer, trace::TraceLayer};
+use tower_http::{
+    cors::{Any, CorsLayer},
+    limit::RequestBodyLimitLayer,
+    trace::TraceLayer,
+};
 
 pub mod grpc;
 pub mod metrics;
@@ -30,6 +36,10 @@ pub mod metrics;
 use metrics::Metrics;
 
 /// Standard JSON error response body.
+///
+/// The optional `hint` carries a copy-paste recovery action and the optional
+/// `docs` points at the relevant guide, so CLI/console users can self-serve
+/// without reading source. See `docs/troubleshooting.md`.
 #[derive(Serialize)]
 struct ErrorResponse {
     error: String,
@@ -37,6 +47,29 @@ struct ErrorResponse {
     message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     details: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hint: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    docs: Option<String>,
+}
+
+impl ErrorResponse {
+    fn new(error: &str, code: u16, message: String) -> Self {
+        Self {
+            error: error.to_string(),
+            code,
+            message,
+            details: None,
+            hint: None,
+            docs: None,
+        }
+    }
+
+    fn with_hint(mut self, hint: &str, docs: &str) -> Self {
+        self.hint = Some(hint.to_string());
+        self.docs = Some(docs.to_string());
+        self
+    }
 }
 
 #[derive(Clone, Serialize)]
@@ -79,17 +112,18 @@ impl Default for ApiKeyConfig {
     }
 }
 
-/// Authentication middleware
+/// Authentication middleware — returns JSON errors with recovery hints so
+/// CLI/console users can self-serve (see `docs/troubleshooting.md#auth`).
 async fn auth_middleware(
     State(config): State<Arc<ApiKeyConfig>>,
     headers: HeaderMap,
     request: axum::http::Request<axum::body::Body>,
     next: Next,
-) -> Result<Response, StatusCode> {
+) -> Response {
     // Allow health and metrics without auth (metrics should be firewalled internally)
-    let path = request.uri().path();
+    let path = request.uri().path().to_string();
     if path == "/health" || path == "/metrics" {
-        return Ok(next.run(request).await);
+        return next.run(request).await;
     }
 
     let api_key = headers
@@ -103,12 +137,37 @@ async fn auth_middleware(
         });
 
     match api_key {
-        Some(key) if key == config.key => Ok(next.run(request).await),
-        Some(_) => Err(StatusCode::UNAUTHORIZED),
-        None => {
-            // Return JSON error response for unauthenticated requests
-            Err(StatusCode::UNAUTHORIZED)
-        }
+        Some(key) if key == config.key => next.run(request).await,
+        Some(_) => (
+            StatusCode::UNAUTHORIZED,
+            Json(
+                ErrorResponse::new(
+                    "unauthorized",
+                    401,
+                    "invalid API key".to_string(),
+                )
+                .with_hint(
+                    "Set OSMOSMPC_API_KEY on both server and client; send via `x-api-key: $KEY` or `Authorization: Bearer $KEY`.",
+                    "docs/troubleshooting.md#auth",
+                ),
+            ),
+        )
+            .into_response(),
+        None => (
+            StatusCode::UNAUTHORIZED,
+            Json(
+                ErrorResponse::new(
+                    "unauthorized",
+                    401,
+                    "missing API key: set `x-api-key` or `Authorization: Bearer` header".to_string(),
+                )
+                .with_hint(
+                    "Example: curl -H \"x-api-key: $OSMOSMPC_API_KEY\" http://localhost:18080/sessions",
+                    "docs/troubleshooting.md#auth",
+                ),
+            ),
+        )
+            .into_response(),
     }
 }
 
@@ -140,14 +199,15 @@ impl Default for RateLimitConfig {
 }
 
 /// Rate limiting middleware — fixed window per IP, resets every 60s (#4).
+/// Returns a JSON 429 with retry guidance instead of a bare status.
 async fn rate_limit_middleware(
     State(config): State<Arc<RateLimitConfig>>,
     headers: HeaderMap,
     request: axum::http::Request<axum::body::Body>,
     next: Next,
-) -> Result<Response, StatusCode> {
+) -> Response {
     if request.uri().path() == "/health" || request.uri().path() == "/metrics" {
-        return Ok(next.run(request).await);
+        return next.run(request).await;
     }
 
     let client_ip = headers
@@ -176,11 +236,25 @@ async fn rate_limit_middleware(
             Metrics::global()
                 .rate_limited_total
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            return Err(StatusCode::TOO_MANY_REQUESTS);
+            return (
+                StatusCode::TOO_MANY_REQUESTS,
+                Json(
+                    ErrorResponse::new(
+                        "rate_limited",
+                        429,
+                        "rate limit exceeded: retry after 60s".to_string(),
+                    )
+                    .with_hint(
+                        "Back off 60s, reduce batch size, or raise OSMOSMPC_RATE_LIMIT on the server.",
+                        "docs/troubleshooting.md#rate-limited",
+                    ),
+                ),
+            )
+                .into_response();
         }
     }
 
-    Ok(next.run(request).await)
+    next.run(request).await
 }
 
 /// Request metrics middleware (counts requests and errors)
@@ -240,11 +314,20 @@ pub fn create_router_with(coordinator: SharedCoordinator) -> Router {
         .route("/sessions/:id/execute", post(execute_session))
         .route("/sessions/:id/results", get(get_results))
         .route("/sessions/:id/cancel", post(cancel_session))
+        .route("/sessions/:id", delete(erase_session))
         .layer(auth_layer)
         .layer(rate_limit_layer)
         .layer(middleware::from_fn(metrics_middleware))
         .layer(TraceLayer::new_for_http())
         .layer(RequestBodyLimitLayer::new(1024 * 1024)) // 1MB limit
+        // CORS must wrap everything (outermost) so browser preflights short-circuit
+        // before auth/rate-limiting reject them with 401/429 and no CORS headers.
+        .layer(
+            CorsLayer::new()
+                .allow_origin(Any)
+                .allow_methods([Method::GET, Method::POST, Method::DELETE, Method::OPTIONS])
+                .allow_headers([header::CONTENT_TYPE, header::AUTHORIZATION, header::HeaderName::from_static("x-api-key")]),
+        )
         .with_state(coordinator)
 }
 
@@ -278,6 +361,7 @@ async fn list_sessions(
 }
 
 /// Cancel a session.
+#[allow(clippy::result_large_err)]
 async fn cancel_session(
     State(coordinator): State<SharedCoordinator>,
     Path(id): Path<String>,
@@ -290,6 +374,8 @@ async fn cancel_session(
                 code: 400,
                 message: format!("invalid session id: {}", id),
                 details: None,
+                hint: None,
+                docs: None,
             }),
         )
     })?;
@@ -302,10 +388,71 @@ async fn cancel_session(
                 code: 409,
                 message: e.to_string(),
                 details: None,
+                hint: None,
+                docs: None,
             }),
         )
     })?;
     Ok(StatusCode::OK)
+}
+
+/// Right-to-erasure: remove the session from memory and delete its persisted
+/// file. `Running` sessions must be cancelled first (409); unknown ids are 404.
+#[allow(clippy::result_large_err)]
+async fn erase_session(
+    State(coordinator): State<SharedCoordinator>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, (StatusCode, Json<ErrorResponse>)> {
+    let session_id = uuid::Uuid::parse_str(&id).map_err(|_| {
+        (
+            StatusCode::BAD_REQUEST,
+            Json(ErrorResponse {
+                error: "invalid_request".to_string(),
+                code: 400,
+                message: format!("invalid session id: {}", id),
+                details: None,
+                hint: None,
+                docs: None,
+            }),
+        )
+    })?;
+    let mut coord = coordinator.lock().await;
+    coord.erase_session(session_id).map_err(|e| match e {
+        osmiridium_coordinator::CoordinatorError::SessionNotFound => (
+            StatusCode::NOT_FOUND,
+            Json(ErrorResponse {
+                error: "not_found".to_string(),
+                code: 404,
+                message: format!("session {} not found (already erased?)", id),
+                details: None,
+                hint: None,
+                docs: None,
+            }),
+        ),
+        osmiridium_coordinator::CoordinatorError::AlreadyStarted => (
+            StatusCode::CONFLICT,
+            Json(ErrorResponse {
+                error: "session_running".to_string(),
+                code: 409,
+                message: "session is Running — cancel it first, then erase".to_string(),
+                details: None,
+                hint: None,
+                docs: None,
+            }),
+        ),
+        other => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(ErrorResponse {
+                error: "erasure_failed".to_string(),
+                code: 500,
+                message: other.to_string(),
+                details: None,
+                hint: None,
+                docs: None,
+            }),
+        ),
+    })?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Expose metrics in Prometheus text format
@@ -320,6 +467,7 @@ async fn metrics() -> axum::response::Response {
 /// Request ID header for correlation.
 const REQUEST_ID_HEADER: &str = "x-request-id";
 
+#[allow(clippy::result_large_err)]
 async fn create_session(
     State(coordinator): State<SharedCoordinator>,
     headers: HeaderMap,
@@ -336,6 +484,8 @@ async fn create_session(
                 code: 400,
                 message: "name must be between 1 and 128 characters".to_string(),
                 details: None,
+                hint: None,
+                docs: None,
             }),
         ));
     }
@@ -347,12 +497,32 @@ async fn create_session(
                 code: 400,
                 message: "num_parties must be between 2 and 64".to_string(),
                 details: None,
+                hint: None,
+                docs: None,
             }),
         ));
     }
 
-    let circuit = ArithmeticCircuit::new();
-    let policy = osmiridium_coordinator::SessionPolicy::new(req.num_parties, "api".to_string());
+    // Default circuit: sum over `num_parties` inputs, then square the result.
+    // A real (if small) computation — exercises input sharing, local adds, one
+    // Beaver multiplication, and an output gate — so protocol counters on
+    // /metrics (gates evaluated, MAC checks) move on every executed session.
+    let mut circuit = ArithmeticCircuit::new();
+    let mut input_wires = Vec::with_capacity(req.num_parties);
+    for party in 0..req.num_parties {
+        let wire = circuit.add_gate(Gate::Input {
+            party_id: party,
+            value: Scalar::from_u64(1 + party as u64),
+        });
+        input_wires.push(wire);
+    }
+    let mut sum = input_wires[0];
+    for &w in &input_wires[1..] {
+        sum = circuit.add(sum, w);
+    }
+    let squared = circuit.mul(sum, sum);
+    circuit.output(squared, (0..req.num_parties).collect());
+    let policy = osmiridium_coordinator::SessionPolicy::new(circuit.num_gates(), "api".to_string());
 
     let session_id = coord
         .create_session(req.name.clone(), circuit, policy)
@@ -364,6 +534,8 @@ async fn create_session(
                     code: 500,
                     message: "failed to create session".to_string(),
                     details: None,
+                    hint: None,
+                    docs: None,
                 }),
             )
         })?;
@@ -376,6 +548,8 @@ async fn create_session(
                 code: 404,
                 message: "session not found".to_string(),
                 details: None,
+                hint: None,
+                docs: None,
             }),
         )
     })?;
@@ -401,6 +575,7 @@ async fn create_session(
     ))
 }
 
+#[allow(clippy::result_large_err)]
 async fn get_session(
     State(coordinator): State<SharedCoordinator>,
     Path(id): Path<String>,
@@ -413,6 +588,8 @@ async fn get_session(
                 code: 400,
                 message: format!("invalid session id: {}", id),
                 details: None,
+                hint: None,
+                docs: None,
             }),
         )
     })?;
@@ -426,6 +603,8 @@ async fn get_session(
                 code: 404,
                 message: "session not found".to_string(),
                 details: None,
+                hint: None,
+                docs: None,
             }),
         )
     })?;
@@ -438,6 +617,8 @@ async fn get_session(
                 code: 404,
                 message: "session not found".to_string(),
                 details: None,
+                hint: None,
+                docs: None,
             }),
         )
     })?;
@@ -536,10 +717,42 @@ async fn add_participant(
     Ok(StatusCode::OK)
 }
 
+#[allow(clippy::result_large_err)]
 async fn execute_session(
     State(coordinator): State<SharedCoordinator>,
     Path(id): Path<String>,
+    body: Option<Json<serde_json::Value>>,
 ) -> Result<(StatusCode, Json<ExecuteResponse>), (StatusCode, Json<ErrorResponse>)> {
+    // Explicit gating for the demo-to-real cliff: REST executes the session's
+    // default circuit. A non-empty body means the caller tried to supply a
+    // custom circuit/inputs via REST, which is not supported yet — fail fast
+    // with a 422 that points at the working CLI path instead of silently
+    // ignoring the body.
+    if let Some(Json(v)) = body {
+        let is_non_empty = match &v {
+            serde_json::Value::Null => false,
+            serde_json::Value::Object(map) => !map.is_empty(),
+            // `{}` is the documented no-op body; anything else is a custom request.
+            _ => true,
+        };
+        if is_non_empty {
+            return Err((
+                StatusCode::UNPROCESSABLE_ENTITY,
+                Json(ErrorResponse {
+                    error: "custom_circuit_not_supported".to_string(),
+                    code: 422,
+                    message: "REST execute runs the session default circuit; custom circuits/inputs via REST are not supported in v0.1.0-alpha".to_string(),
+                    details: Some(format!("received body: {}", v)),
+                    hint: Some(
+                        "POST {} with empty body, or run custom inputs via CLI: `cargo run -p osmiridium-cli -- execute --session <id>` (see docs/troubleshooting.md#custom-circuits)."
+                            .to_string(),
+                    ),
+                    docs: Some("docs/troubleshooting.md#custom-circuits".to_string()),
+                }),
+            ));
+        }
+    }
+
     let session_id = uuid::Uuid::parse_str(&id).map_err(|_| {
         (
             StatusCode::BAD_REQUEST,
@@ -548,6 +761,8 @@ async fn execute_session(
                 code: 400,
                 message: format!("invalid session id: {}", id),
                 details: None,
+                hint: None,
+                docs: None,
             }),
         )
     })?;
@@ -562,6 +777,11 @@ async fn execute_session(
                 code: 500,
                 message: "session execution failed".to_string(),
                 details: Some(e.to_string()),
+                hint: Some(
+                    "Check GET /sessions/:id for status, ensure participants were added, then retry. See docs/troubleshooting.md#execution-failed."
+                        .to_string(),
+                ),
+                docs: Some("docs/troubleshooting.md#execution-failed".to_string()),
             }),
         )
     })?;
@@ -586,6 +806,7 @@ async fn execute_session(
     ))
 }
 
+#[allow(clippy::result_large_err)]
 async fn get_results(
     State(coordinator): State<SharedCoordinator>,
     Path(id): Path<String>,
@@ -598,6 +819,8 @@ async fn get_results(
                 code: 400,
                 message: format!("invalid session id: {}", id),
                 details: None,
+                hint: None,
+                docs: None,
             }),
         )
     })?;
@@ -613,6 +836,8 @@ async fn get_results(
                     code: 404,
                     message: "session not found".to_string(),
                     details: None,
+                    hint: None,
+                    docs: None,
                 }),
             )
         })?

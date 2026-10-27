@@ -1,15 +1,41 @@
-global:
-  scrape_interval: 15s
-  evaluation_interval: 15s
+# Prometheus scrape configuration
 
-alerting:
-  alertmanagers: []
+This is a baseline configuration for scraping the Osmiridium API metrics endpoint.
 
-rule_files:
-  - /etc/prometheus/alerts.yml
+## What this is for
 
-scrape_configs:
-  - job_name: osmiridium
-    static_configs:
-      - targets: ['coord:8080']
-    metrics_path: /metrics
+It scrapes `GET /metrics` from the API for internal observability.
+
+## Important restriction
+
+`/metrics` is for internal scrape only.
+
+Do not expose it to the open internet.
+
+See `docs/security/metrics-hardening.md`.
+
+## Telemetry posture
+
+Osmiridium ships with zero telemetry.
+
+This configuration is for operator-chosen internal observability only.
+
+See `docs/compliance/zero-telemetry-proof.md`.
+
+## Default assumptions
+
+- The API is reachable from the Prometheus instance.
+- TLS posture for inter-party transport is documented separately.
+- Any public-facing services must not expose `/metrics`.
+
+## What belongs here in a real deployment
+
+- scrape targets for the API
+- internal-only network policy
+- alerting rules for coordinator health and request-rate anomalies
+- retention policy for aggregated metrics
+
+## What this is not
+
+This is not a public endpoint configuration.
+This is not a telemetry export for Osmiridium.

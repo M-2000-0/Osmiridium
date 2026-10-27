@@ -14,11 +14,21 @@ use serde::{Deserialize, Serialize};
 use sha3::{Digest, Keccak256};
 
 /// State for a PRSS instance.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct PrssState {
     pub seed: Vec<u8>,
     pub party_id: usize,
     pub num_parties: usize,
+}
+
+impl std::fmt::Debug for PrssState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PrssState")
+            .field("seed_len", &self.seed.len())
+            .field("party_id", &self.party_id)
+            .field("num_parties", &self.num_parties)
+            .finish_non_exhaustive()
+    }
 }
 
 /// A PRSS instance that generates random correlated shares.

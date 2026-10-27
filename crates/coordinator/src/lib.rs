@@ -347,11 +347,56 @@ impl Coordinator {
         Ok(())
     }
 
+    /// Erase a session completely: remove it from memory, delete its persisted
+    /// file, and log the erasure. The right-to-erasure (GDPR/CCPA Art. 17)
+    /// endpoint behind `DELETE /sessions/:id`.
+    ///
+    /// A `Running` session must be cancelled (or finish) first — erasure of an
+    /// in-flight computation would leave the protocol parties in an undefined
+    /// state. Cancelled/Failed/Completed/Created/Configured sessions are all
+    /// erasable.
+    pub fn erase_session(&mut self, session_id: Uuid) -> CoordinatorResult<()> {
+        // Reject Running *before* taking the session out of the map so the
+        // session stays inspectable/cancellable on conflict.
+        if let Some(mgr) = self.sessions.get(&session_id) {
+            if mgr.status == SessionStatus::Running {
+                return Err(CoordinatorError::AlreadyStarted);
+            }
+        } else {
+            return Err(CoordinatorError::SessionNotFound);
+        }
+
+        let had_file = self
+            .persist_dir
+            .as_ref()
+            .map(|dir| dir.join(format!("{session_id}.json")).exists())
+            .unwrap_or(false);
+        self.sessions.remove(&session_id);
+        if let Some(dir) = &self.persist_dir {
+            let path = dir.join(format!("{session_id}.json"));
+            let _ = std::fs::remove_file(&path);
+        }
+        self.audit_log.log(AuditEntry {
+            session_id,
+            action: "session_erased".to_string(),
+            actor: "api".to_string(),
+            timestamp: Utc::now(),
+            details: if had_file {
+                "session removed from memory and persisted file deleted".to_string()
+            } else {
+                "session removed from memory (no persisted file)".to_string()
+            },
+        });
+        tracing::info!(session = %session_id, "session erased (right-to-erasure)");
+        Ok(())
+    }
+
     /// Remove expired sessions and delete their persisted files.
     ///
     /// - `ttl_completed` applies to `Completed` sessions (measured from `completed_at`)
     /// - `ttl_failed` applies to `Failed`/`Cancelled` sessions (from `completed_at` or `created_at`)
     /// - `ttl_created` applies to `Created`/`Configured` sessions stuck without progress (from `created_at`)
+    ///
     /// Returns the number of sessions removed. Logs an audit entry per removal.
     pub fn cleanup_expired(
         &mut self,
@@ -536,6 +581,89 @@ mod tests {
             chrono::Duration::days(7),
         );
         assert_eq!(removed, 1);
+        assert!(coord.get_session(id).is_err());
+        assert!(!dir.join(format!("{id}.json")).exists());
+
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn erase_removes_session_and_persisted_file() {
+        let dir = temp_dir();
+        let mut coord = Coordinator::new().with_persistence(&dir);
+        let id = coord
+            .create_session(
+                "erasable".to_string(),
+                ArithmeticCircuit::new(),
+                SessionPolicy::new(2, "erase_test".to_string()),
+            )
+            .unwrap();
+        coord.persist_session(id);
+        assert!(dir.join(format!("{id}.json")).exists());
+
+        coord.erase_session(id).unwrap();
+        assert!(coord.get_session(id).is_err());
+        assert!(!dir.join(format!("{id}.json")).exists());
+
+        // Double-erase is 404-equivalent (SessionNotFound), not a panic.
+        assert!(matches!(
+            coord.erase_session(id),
+            Err(CoordinatorError::SessionNotFound)
+        ));
+
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn erase_rejects_running_session() {
+        let mut coord = Coordinator::new();
+        let id = coord
+            .create_session(
+                "running".to_string(),
+                ArithmeticCircuit::new(),
+                SessionPolicy::new(2, "erase_test".to_string()),
+            )
+            .unwrap();
+        // Configured -> Running requires at least one participant.
+        coord
+            .add_participant(
+                id,
+                Participant {
+                    party_id: 0,
+                    name: "alice".to_string(),
+                    endpoint: "127.0.0.1:9000".to_string(),
+                    role: ParticipantRole::DataProvider,
+                    joined_at: Utc::now(),
+                },
+            )
+            .unwrap();
+        {
+            let mgr = coord.sessions.get_mut(&id).unwrap();
+            mgr.set_status(SessionStatus::Running).unwrap();
+        }
+        assert!(matches!(
+            coord.erase_session(id),
+            Err(CoordinatorError::AlreadyStarted)
+        ));
+        // The session must remain present and inspectable after the conflict.
+        assert!(coord.get_session(id).is_ok());
+    }
+
+    #[test]
+    fn erase_allows_cancelled_session() {
+        let dir = temp_dir();
+        let mut coord = Coordinator::new().with_persistence(&dir);
+        let id = coord
+            .create_session(
+                "cancel-then-erase".to_string(),
+                ArithmeticCircuit::new(),
+                SessionPolicy::new(2, "erase_test".to_string()),
+            )
+            .unwrap();
+        coord.cancel_session(id).unwrap();
+        coord.persist_session(id);
+
+        coord.erase_session(id).unwrap();
         assert!(coord.get_session(id).is_err());
         assert!(!dir.join(format!("{id}.json")).exists());
 

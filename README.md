@@ -64,13 +64,25 @@ register is the source of truth; these files are the implementation.
 - **Architecture:** `docs/design/architecture.md`
 - **API spec:** `docs/api/openapi.yaml`
 - **Compliance:** `docs/compliance.md` (GDPR/CCPA deletion, BUSL-1.1, SOC2/ISO27001 mapping)
-- **Responsible disclosure:** `SECURITY.md` — email `security@osmiridium.tech` or open a
-  private GitHub advisory. Do not file public issues for vulnerabilities.
+- **Responsible disclosure:** `SECURITY.md` and `docs/security/VDP.md` — email
+  `security@osmiridium.tech` or open a private GitHub advisory. Do not file public
+  issues for vulnerabilities.
+
+## Transport
+
+Inter-party transport is **plaintext by default today**, with TLS available via
+config. See `docs/decisions/001-tls-default.md`. We do not say TLS is the default
+until it is.
+
+## Telemetry
+
+Osmiridium ships with **zero telemetry**. See `docs/compliance/zero-telemetry-proof.md`.
 
 ## License
 
-BUSL-1.1 (source-available, audit-friendly). Commercial use requires a separate license.
-See `LICENSE`. Third-party dependencies are MIT/Apache-2.0/BSD/etc. per `deny.toml`.
+BUSL-1.1 (source-available, audit-friendly). Commercial use beyond BUSL-1.1
+requires a separate license. See `docs/commercial/BUSL_TERMS.md` and `LICENSE`.
+Third-party dependencies are MIT/Apache-2.0/BSD/etc. per `deny.toml`.
 
 ## Contributing
 

@@ -31,7 +31,7 @@ pub struct EncryptionKey {
 }
 
 /// A key share for threshold decryption.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct DecryptionKey {
     /// This party's secret share
     pub secret_share: Vec<u8>,
@@ -39,6 +39,16 @@ pub struct DecryptionKey {
     pub public_key: Vec<u8>,
     /// Party ID
     pub party_id: usize,
+}
+
+impl std::fmt::Debug for DecryptionKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DecryptionKey")
+            .field("secret_share_len", &self.secret_share.len())
+            .field("public_key_len", &self.public_key.len())
+            .field("party_id", &self.party_id)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Public key for FHE operations.
@@ -50,7 +60,7 @@ pub struct PublicKey {
 }
 
 /// A ciphertext in the threshold FHE scheme.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Ciphertext {
     /// Encrypted value
     pub data: Vec<u8>,
@@ -62,6 +72,17 @@ pub struct Ciphertext {
     pub threshold: usize,
     /// Number of parties
     pub num_parties: usize,
+}
+
+impl std::fmt::Debug for Ciphertext {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Ciphertext")
+            .field("data_len", &self.data.len())
+            .field("level", &self.level)
+            .field("threshold", &self.threshold)
+            .field("num_parties", &self.num_parties)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Ciphertext {

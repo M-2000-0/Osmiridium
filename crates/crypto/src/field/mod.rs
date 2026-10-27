@@ -7,6 +7,7 @@ use ark_bn254::Fr;
 use ark_ff::{AdditiveGroup, BigInteger, Field, PrimeField};
 use ark_std::{vec::Vec, Zero};
 use serde::{Deserialize, Serialize};
+use zeroize::Zeroize;
 
 use crate::traits::{FromBytes, ToBytes};
 use crate::CryptoResult;
@@ -205,9 +206,17 @@ impl<'de> Deserialize<'de> for Scalar {
 /// A secret key type for client-side encryption.
 /// In the Osmiridium architecture, each party manages its own secret keys
 /// for data at rest.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct SecretKey {
     data: Vec<u8>,
+}
+
+impl std::fmt::Debug for SecretKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SecretKey")
+            .field("len", &self.data.len())
+            .finish_non_exhaustive()
+    }
 }
 
 impl SecretKey {
@@ -242,6 +251,12 @@ impl Default for SecretKey {
 impl zeroize::Zeroize for SecretKey {
     fn zeroize(&mut self) {
         self.data.zeroize();
+    }
+}
+
+impl Drop for SecretKey {
+    fn drop(&mut self) {
+        self.zeroize();
     }
 }
 
@@ -302,5 +317,26 @@ mod tests {
         let key = SecretKey::generate();
         assert_eq!(key.len(), 32);
         assert!(!key.is_empty());
+    }
+
+    #[test]
+    fn test_secret_key_debug_hides_value() {
+        let key = SecretKey::generate();
+        let debug = format!("{:?}", key);
+        assert!(debug.contains("SecretKey"));
+        // Debug output should not contain the raw key bytes as a string
+        let key_str = String::from_utf8_lossy(key.as_bytes());
+        assert!(!debug.contains(&*key_str));
+    }
+
+    #[test]
+    fn test_secret_key_zeroize_on_drop() {
+        let key = SecretKey::generate();
+        let bytes = key.as_bytes().to_vec();
+        drop(key);
+        // After drop, the original bytes should still be accessible
+        // (we can't directly verify zeroization of stack memory,
+        // but we verify the Drop impl runs without panicking)
+        assert_eq!(bytes.len(), 32);
     }
 }

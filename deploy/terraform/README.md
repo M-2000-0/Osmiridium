@@ -1,14 +1,35 @@
-# Terraform — unshipped - coming soon
+# Terraform
 
-This directory is reserved for Terraform modules for Osmiridium infrastructure.
+This folder is for infrastructure automation stubs and notes, not a turnkey
+deployment yet.
 
-**Status:** Not yet shipped — unshipped - coming soon. Use `docker-compose.yml` or bare-metal deployment (see `DEPLOYMENT.md`).
+## Current posture
 
-Planned contents:
-- `provider.tf`
-- `vpc/`
-- `eks/` or `cluster/`
-- `monitoring/`
-- `tls/`
+Alpha.
 
-Tracking: LAUNCH_READINESS.md items 773-782.
+Not audited.
+
+Do not use for real secrets yet.
+
+## Status
+
+This is a starting shape for infrastructure-as-code, not a complete deployment
+manifesto.
+
+## Security note
+
+Any real Terraform variables, secrets, or provider credentials belong in the
+deployment environment, not in the repo copy.
+
+## Telemetry
+
+Osmiridium ships with zero telemetry.
+
+See `docs/compliance/zero-telemetry-proof.md`.
+
+## Transport and license
+
+The same transport and license rules still apply:
+
+- Inter-party transport is plaintext by default today. See `docs/decisions/001-tls-default.md`.
+- License is BUSL-1.1 and source-available, not open source. See `docs/commercial/BUSL_TERMS.md`.

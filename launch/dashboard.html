@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Osmiridium — Launch Readiness Dashboard</title>
+<!--
+  Launch Readiness Dashboard
+  =========================
+  Loads tasks.js (GENERATED — do not edit; regenerate with generate_tasks.py).
+  Works from file:// (script tag, no fetch). Status edits persist in
+  localStorage and can be exported as a merged CSV to share/re-import.
+
+  Open with:  python -m http.server   (from launch/) then
+              http://127.0.0.1:8000/dashboard.html
+  or simply double-click this file.
+-->
+<style>
+  :root {
+    --bg: #000000;
+    --panel: #0a0a0a;
+    --panel2: #101010;
+    --line: #1e1e1e;
+    --line2: #2a2a2a;
+    --fg: #e8e8e8;
+    --dim: #8a8a8a;
+    --faint: #5a5a5a;
+    --accent: #7dd3a8;      /* MAC-verified green */
+    --p0: #ff6b6b;
+    --p1: #f0c674;
+    --p2: #8ab4f8;
+    --p3: #8a8a8a;
+    --mono: "Cascadia Code", "JetBrains Mono", Consolas, "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--fg);
+               font-family: var(--mono); font-size: 13px; }
+  a { color: var(--accent); }
+
+  header {
+    display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap;
+    padding: 14px 18px; border-bottom: 1px solid var(--line);
+    position: sticky; top: 0; background: var(--bg); z-index: 10;
+  }
+  header h1 { font-size: 15px; margin: 0; font-weight: 600; letter-spacing: .5px; }
+  header .tag { color: var(--dim); font-size: 11px; }
+  header .claim { color: var(--accent); font-size: 11px; }
+
+  #stats {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 1px; background: var(--line); border-bottom: 1px solid var(--line);
+  }
+  .stat { background: var(--panel); padding: 10px 14px; }
+  .stat .k { color: var(--dim); font-size: 10px; text-transform: uppercase; letter-spacing: 1px; }
+  .stat .v { font-size: 20px; margin-top: 2px; }
+  .stat .v small { font-size: 11px; color: var(--dim); }
+
+  #controls {
+    display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+    padding: 10px 18px; border-bottom: 1px solid var(--line); background: var(--panel);
+  }
+  #controls input, #controls select {
+    background: var(--panel2); color: var(--fg); border: 1px solid var(--line2);
+    padding: 6px 8px; font-family: var(--mono); font-size: 12px; border-radius: 3px;
+  }
+  #controls input:focus, #controls select:focus { outline: none; border-color: var(--accent); }
+  #q { min-width: 260px; flex: 1; }
+  button {
+    background: var(--panel2); color: var(--fg); border: 1px solid var(--line2);
+    padding: 6px 10px; font-family: var(--mono); font-size: 12px; cursor: pointer;
+    border-radius: 3px;
+  }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  button.primary { border-color: var(--accent); color: var(--accent); }
+
+  table { width: 100%; border-collapse: collapse; }
+  thead th {
+    text-align: left; padding: 8px 10px; background: var(--panel2);
+    border-bottom: 1px solid var(--line2); font-size: 10px; text-transform: uppercase;
+    letter-spacing: 1px; color: var(--dim); position: sticky; top: 0;
+    cursor: pointer; user-select: none; white-space: nowrap;
+  }
+  thead th:hover { color: var(--accent); }
+  tbody td { padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tbody tr:hover { background: var(--panel); }
+  .pri { font-weight: 700; }
+  .P0 { color: var(--p0); } .P1 { color: var(--p1); }
+  .P2 { color: var(--p2); } .P3 { color: var(--p3); }
+  .title-cell { max-width: 480px; }
+  .title-cell .desc { color: var(--dim); font-size: 11px; margin-top: 2px;
+                      display: none; white-space: pre-wrap; }
+  tr.open .desc { display: block; }
+  .acc { color: var(--accent); font-size: 11px; margin-top: 2px; display: none; }
+  tr.open .acc { display: block; }
+  .src { color: var(--faint); font-size: 11px; }
+  select.status { font-size: 11px; padding: 3px 4px; }
+  .st-Not-started  { color: var(--dim); }
+  .st-In-progress  { color: var(--p1); }
+  .st-Blocked      { color: var(--p0); }
+  .st-Done         { color: var(--accent); }
+  .st-Deferred     { color: var(--faint); }
+
+  #pager { display: flex; gap: 8px; align-items: center; padding: 12px 18px;
+           color: var(--dim); flex-wrap: wrap; }
+  #render-note { color: var(--faint); font-size: 11px; }
+  #toast {
+    position: fixed; bottom: 18px; right: 18px; background: var(--panel2);
+    border: 1px solid var(--accent); color: var(--accent); padding: 10px 14px;
+    border-radius: 3px; opacity: 0; transition: opacity .25s; pointer-events: none;
+    z-index: 99;
+  }
+  #progress-bar { height: 3px; background: var(--accent); width: 0; transition: width .3s; }
+  .kbd { color: var(--faint); font-size: 10px; }
+  @media (max-width: 760px) { .title-cell { max-width: 200px; } }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>OSMIRIDUM <span style="color:var(--faint)">/</span> LAUNCH READINESS</h1>
+  <span class="tag" id="load-note">loading tasks.js…</span>
+  <span class="claim">compute together. trust no one.</span>
+</header>
+<div id="progress-bar"></div>
+
+<div id="stats">
+  <div class="stat"><div class="k">Total tasks</div><div class="v" id="s-total">—</div></div>
+  <div class="stat"><div class="k">Done</div><div class="v" id="s-done">—</div></div>
+  <div class="stat"><div class="k">P0 remaining</div><div class="v" id="s-p0">—</div></div>
+  <div class="stat"><div class="k">In progress</div><div class="v" id="s-prog">—</div></div>
+  <div class="stat"><div class="k">Blocked</div><div class="v" id="s-blocked">—</div></div>
+  <div class="stat"><div class="k">Matching filter</div><div class="v" id="s-match">—</div></div>
+</div>
+
+<div id="controls">
+  <input id="q" type="search" placeholder="search title, description, category…  (/ to focus)" autocomplete="off">
+  <select id="f-cat"><option value="">all categories</option></select>
+  <select id="f-pri">
+    <option value="">all priorities</option>
+    <option>P0</option><option>P1</option><option>P2</option><option>P3</option>
+  </select>
+  <select id="f-phase"><option value="">all phases</option></select>
+  <select id="f-owner"><option value="">all owners</option></select>
+  <select id="f-status">
+    <option value="">all statuses</option>
+    <option>Not started</option><option>In progress</option><option>Blocked</option>
+    <option>Done</option><option>Deferred</option>
+  </select>
+  <select id="f-changed">
+    <option value="">edited: any</option>
+    <option value="edited">edited only</option>
+    <option value="unedited">unedited only</option>
+  </select>
+  <select id="page-size">
+    <option>100</option><option selected>200</option><option>500</option><option>1000</option>
+  </select>
+  <button id="btn-reset">reset filters</button>
+  <button id="btn-export" class="primary">export merged CSV</button>
+  <button id="btn-clear">clear my edits</button>
+  <span class="kbd">click a row for detail · / focus search · e export</span>
+</div>
+
+<table>
+  <thead><tr>
+    <th data-sort="id">ID</th>
+    <th data-sort="category">Category</th>
+    <th data-sort="title">Task</th>
+    <th data-sort="priority">Pri</th>
+    <th data-sort="phase">Phase</th>
+    <th data-sort="owner_role">Owner</th>
+    <th data-sort="effort_hours">Hrs</th>
+    <th data-sort="status">Status</th>
+  </tr></thead>
+  <tbody id="rows"><tr><td colspan="8" style="color:var(--dim)">Loading…</td></tr></tbody>
+</table>
+
+<div id="pager">
+  <button id="prev">◀ prev</button>
+  <span id="pageinfo">—</span>
+  <button id="next">next ▶</button>
+  <span id="render-note"></span>
+</div>
+
+<div id="toast"></div>
+
+<script src="tasks.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  if (!window.LAUNCH_TASKS) {
+    document.getElementById("load-note").textContent =
+      "ERROR: tasks.js not found — run: python generate_tasks.py";
+    return;
+  }
+
+  var COLS = window.LAUNCH_TASK_COLS;
+  var IDX = {};
+  COLS.forEach(function (c, i) { IDX[c] = i; });
+  var DATA = window.LAUNCH_TASKS;           // array of arrays
+  var LS_KEY = "osmi_launch_status_v1";
+
+  // ---- status overlay (localStorage) -------------------------------------
+  var overrides = {};
+  try { overrides = JSON.parse(localStorage.getItem(LS_KEY) || "{}"); } catch (e) {}
+
+  function statusOf(row) {
+    return overrides[row[IDX.id]] || row[IDX.status];
+  }
+  function saveOverrides() {
+    localStorage.setItem(LS_KEY, JSON.stringify(overrides));
+  }
+
+  // ---- filter state -------------------------------------------------------
+  var state = { q: "", cat: "", pri: "", phase: "", owner: "", status: "",
+                changed: "", page: 1, size: 200, sort: "id", dir: 1 };
+
+  // Build filter dropdowns from data (categories/phases/owners).
+  function fillSelect(id, values) {
+    var sel = document.getElementById(id);
+    values.sort().forEach(function (v) {
+      var o = document.createElement("option");
+      o.textContent = v; sel.appendChild(o);
+    });
+  }
+  var cats = [], phases = [], owners = [];
+  DATA.forEach(function (r) {
+    cats.push(r[IDX.category]); phases.push(r[IDX.phase]); owners.push(r[IDX.owner_role]);
+  });
+  fillSelect("f-cat", Array.from(new Set(cats)));
+  fillSelect("f-phase", Array.from(new Set(phases)));
+  fillSelect("f-owner", Array.from(new Set(owners)));
+
+  // Precompute lowercase haystack once (search perf over 60k rows).
+  var HAY = DATA.map(function (r) {
+    return (r[IDX.id] + " " + r[IDX.category] + " " + r[IDX.subcategory] + " " +
+            r[IDX.title] + " " + r[IDX.description]).toLowerCase();
+  });
+
+  function applyFilters() {
+    var q = state.q.trim().toLowerCase();
+    var out = [];
+    for (var i = 0; i < DATA.length; i++) {
+      var r = DATA[i];
+      if (state.cat && r[IDX.category] !== state.cat) continue;
+      if (state.pri && r[IDX.priority] !== state.pri) continue;
+      if (state.phase && r[IDX.phase] !== state.phase) continue;
+      if (state.owner && r[IDX.owner_role] !== state.owner) continue;
+      if (state.status && statusOf(r) !== state.status) continue;
+      if (state.changed === "edited" && !overrides[r[IDX.id]]) continue;
+      if (state.changed === "unedited" && overrides[r[IDX.id]]) continue;
+      if (q && HAY[i].indexOf(q) === -1) continue;
+      out.push(r);
+    }
+    var s = state.sort, d = state.dir;
+    var key = IDX[s];
+    out.sort(function (a, b) {
+      var av = a[key], bv = b[key];
+      if (s === "effort_hours") { av = +av || 0; bv = +bv || 0; return d * (av - bv); }
+      return d * String(av).localeCompare(String(bv), undefined, { numeric: true });
+    });
+    return out;
+  }
+
+  var filtered = [];
+
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+    });
+  }
+
+  function render() {
+    filtered = applyFilters();
+    var total = filtered.length;
+    var pages = Math.max(1, Math.ceil(total / state.size));
+    if (state.page > pages) state.page = pages;
+    var start = (state.page - 1) * state.size;
+    var slice = filtered.slice(start, start + state.size);
+
+    var html = slice.map(function (r) {
+      var id = r[IDX.id];
+      var st = statusOf(r);
+      var stCls = "st-" + st.replace(/\s+/g, "-");
+      return "<tr data-id='" + id + "'>" +
+        "<td style='color:var(--faint)'>" + id + "</td>" +
+        "<td style='white-space:nowrap'>" + esc(r[IDX.category]) +
+          "<br><span style='color:var(--faint);font-size:11px'>" + esc(r[IDX.subcategory]) + "</span></td>" +
+        "<td class='title-cell'>" + esc(r[IDX.title]) +
+          "<div class='desc'>" + esc(r[IDX.description]) + "</div>" +
+          "<div class='acc'>✓ " + esc(r[IDX.acceptance_criteria]) + "</div>" +
+          (r[IDX.source_ref] ? "<div class='src'>ref: " + esc(r[IDX.source_ref]) + "</div>" : "") +
+        "</td>" +
+        "<td class='pri " + r[IDX.priority] + "'>" + r[IDX.priority] + "</td>" +
+        "<td style='white-space:nowrap;color:var(--dim)'>" + esc(r[IDX.phase].replace(/ —.*$/, "")) + "</td>" +
+        "<td style='white-space:nowrap'>" + esc(r[IDX.owner_role]) + "</td>" +
+        "<td style='color:var(--dim)'>" + esc(r[IDX.effort_hours]) + "</td>" +
+        "<td><select class='status " + stCls + "' data-id='" + id + "'>" +
+          ["Not started", "In progress", "Blocked", "Done", "Deferred"].map(function (o) {
+            return "<option" + (o === st ? " selected" : "") + ">" + o + "</option>";
+          }).join("") + "</select></td>" +
+      "</tr>";
+    }).join("");
+
+    document.getElementById("rows").innerHTML = html ||
+      "<tr><td colspan='8' style='color:var(--dim)'>No tasks match.</td></tr>";
+    document.getElementById("pageinfo").textContent =
+      "page " + state.page + " / " + pages + "  ·  " + total.toLocaleString() + " tasks";
+    document.getElementById("render-note").textContent =
+      slice.length ? ("rendering rows " + (start + 1) + "–" + (start + slice.length)) : "";
+    document.getElementById("s-match").textContent = total.toLocaleString();
+    updateStats();
+  }
+
+  function updateStats() {
+    var done = 0, inprog = 0, blocked = 0, p0rem = 0;
+    for (var i = 0; i < DATA.length; i++) {
+      var st = statusOf(DATA[i]);
+      if (st === "Done") done++;
+      else if (st === "In progress") inprog++;
+      else if (st === "Blocked") blocked++;
+      if (DATA[i][IDX.priority] === "P0" && st !== "Done" && st !== "Deferred") p0rem++;
+    }
+    document.getElementById("s-total").textContent = DATA.length.toLocaleString();
+    document.getElementById("s-done").innerHTML =
+      done.toLocaleString() + " <small>(" + (100 * done / DATA.length).toFixed(2) + "%)</small>";
+    document.getElementById("s-p0").textContent = p0rem.toLocaleString();
+    document.getElementById("s-prog").textContent = inprog.toLocaleString();
+    document.getElementById("s-blocked").textContent = blocked.toLocaleString();
+    document.getElementById("progress-bar").style.width =
+      (100 * done / DATA.length).toFixed(2) + "%";
+  }
+
+  // ---- events -------------------------------------------------------------
+  var qEl = document.getElementById("q");
+  var debounce;
+  qEl.addEventListener("input", function () {
+    clearTimeout(debounce);
+    debounce = setTimeout(function () {
+      state.q = qEl.value; state.page = 1; render();
+    }, 150);
+  });
+
+  [["f-cat", "cat"], ["f-pri", "pri"], ["f-phase", "phase"],
+   ["f-owner", "owner"], ["f-status", "status"], ["f-changed", "changed"]
+  ].forEach(function (pair) {
+    document.getElementById(pair[0]).addEventListener("change", function (e) {
+      state[pair[1]] = e.target.value; state.page = 1; render();
+    });
+  });
+  document.getElementById("page-size").addEventListener("change", function (e) {
+    state.size = +e.target.value; state.page = 1; render();
+  });
+  document.getElementById("btn-reset").addEventListener("click", function () {
+    state.q = ""; state.cat = ""; state.pri = ""; state.phase = "";
+    state.owner = ""; state.status = ""; state.changed = ""; state.page = 1;
+    qEl.value = "";
+    ["f-cat", "f-pri", "f-phase", "f-owner", "f-status", "f-changed"]
+      .forEach(function (id) { document.getElementById(id).value = ""; });
+    render();
+  });
+
+  document.getElementById("prev").addEventListener("click", function () {
+    if (state.page > 1) { state.page--; render(); window.scrollTo(0, 0); }
+  });
+  document.getElementById("next").addEventListener("click", function () {
+    state.page++; render(); window.scrollTo(0, 0);
+  });
+
+  // Row click toggles detail; select click must not toggle.
+  document.getElementById("rows").addEventListener("click", function (e) {
+    if (e.target.tagName === "SELECT") return;
+    var tr = e.target.closest("tr[data-id]");
+    if (tr) tr.classList.toggle("open");
+  });
+
+  // Status change.
+  document.getElementById("rows").addEventListener("change", function (e) {
+    if (!e.target.matches("select.status")) return;
+    var id = e.target.getAttribute("data-id");
+    var val = e.target.value;
+    var orig = null;
+    for (var i = 0; i < DATA.length; i++) {
+      if (DATA[i][IDX.id] === id) { orig = DATA[i][IDX.status]; break; }
+    }
+    if (val === orig) delete overrides[id]; else overrides[id] = val;
+    saveOverrides();
+    e.target.className = "status st-" + val.replace(/\s+/g, "-");
+    updateStats();
+    toast(id + " → " + val);
+  });
+
+  // Sorting.
+  document.querySelectorAll("th[data-sort]").forEach(function (th) {
+    th.addEventListener("click", function () {
+      var s = th.getAttribute("data-sort");
+      if (state.sort === s) state.dir = -state.dir;
+      else { state.sort = s; state.dir = 1; }
+      render();
+    });
+  });
+
+  // Export merged CSV (original rows + current statuses).
+  document.getElementById("btn-export").addEventListener("click", function () {
+    var header = COLS.join(",");
+    var lines = [header];
+    for (var i = 0; i < DATA.length; i++) {
+      var r = DATA[i].slice();
+      r[IDX.status] = statusOf(r);
+      lines.push(r.map(function (v) {
+        v = String(v);
+        return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+      }).join(","));
+    }
+    var blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "tasks_merged.csv";
+    a.click();
+    URL.revokeObjectURL(a.href);
+    toast("exported " + DATA.length.toLocaleString() + " rows");
+  });
+
+  document.getElementById("btn-clear").addEventListener("click", function () {
+    if (!confirm("Clear ALL locally edited statuses?")) return;
+    overrides = {}; saveOverrides(); render(); toast("edits cleared");
+  });
+
+  // Keyboard: "/" focuses search; "e" exports.
+  document.addEventListener("keydown", function (e) {
+    if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+    if (e.key === "/") { e.preventDefault(); qEl.focus(); }
+    if (e.key === "e") document.getElementById("btn-export").click();
+  });
+
+  var toastEl = document.getElementById("toast"), toastTimer;
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.style.opacity = 1;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.style.opacity = 0; }, 1800);
+  }
+
+  // ---- boot ---------------------------------------------------------------
+  document.getElementById("load-note").textContent =
+    DATA.length.toLocaleString() + " tasks loaded from tasks.js";
+  render();
+})();
+</script>
+</body>
+</html>

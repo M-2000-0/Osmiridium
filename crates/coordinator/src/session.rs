@@ -132,7 +132,10 @@ impl SessionManager {
 
     /// Execute the computation for this session.
     pub async fn execute(&mut self) -> CoordinatorResult<Option<Vec<Scalar>>> {
-        if self.status != SessionStatus::Configured {
+        // Coordinator::execute_session marks the session Running before calling
+        // this (so a crash mid-run is observable), so accept both pre-execution
+        // states — mirrors execute_distributed below.
+        if self.status != SessionStatus::Configured && self.status != SessionStatus::Running {
             return Err(CoordinatorError::AlreadyStarted);
         }
 
