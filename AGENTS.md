@@ -5,7 +5,8 @@ When an agent starts here, read `README.md` and these notes first.
 
 Status: Reset complete. 15 of 16 documented reset tasks finished and committed.
 Next: finish distributed tests, finalize orchestrator wiring, commit remaining
-files, run red-green.
+files, run red-green. Distributed tests expanded (2-party + wrong-input-count);
+orchestrator wiring verified by inspection. Red-green deferred to build-capable host.
 
 ## How to build
 

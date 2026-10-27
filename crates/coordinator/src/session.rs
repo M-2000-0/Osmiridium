@@ -401,4 +401,42 @@ mod tests {
             }
         }
     }
+
+    #[tokio::test]
+    async fn test_execute_distributed_wrong_input_count() {
+        let mut circuit = ArithmeticCircuit::new();
+        let a = circuit.add_gate(Gate::Input {
+            party_id: 0,
+            value: Scalar::from_u64(5),
+        });
+        let b = circuit.add_gate(Gate::Input {
+            party_id: 1,
+            value: Scalar::from_u64(7),
+        });
+        let sum = circuit.add(a, b);
+        circuit.output(sum, vec![0, 1]);
+        circuit.set_num_inputs(0);
+
+        let policy = SessionPolicy::new(circuit.num_gates(), "dist_bad".to_string());
+        let mut session = SessionManager::new(Uuid::new_v4(), "dist_bad".to_string(), circuit, policy);
+
+        let ports = [free_port(), free_port()];
+        for (i, port) in ports.iter().enumerate() {
+            session.participants.push(crate::Participant {
+                party_id: i,
+                name: format!("party_{}", i),
+                endpoint: format!("127.0.0.1:{}", port),
+                role: crate::ParticipantRole::DataProvider,
+                joined_at: Utc::now(),
+            });
+        }
+        session.status = SessionStatus::Configured;
+
+        // Only one party's inputs supplied -> NotEnoughParticipants.
+        let inputs: Vec<std::collections::BTreeMap<WireId, Scalar>> = vec![
+            std::collections::BTreeMap::from([(0, Scalar::from_u64(5))]),
+        ];
+        let res = session.execute_distributed(&inputs).await;
+        assert!(res.is_err());
+    }
 }
