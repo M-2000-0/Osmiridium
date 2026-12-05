@@ -7,12 +7,12 @@ publish = false
 edition = "2021"
 
 [dependencies]
-osmiridium-crypto = { path = "../crypto" }
-osmiridium-protocol = { path = "../protocol" }
-osmiridium-network = { path = "../network" }
-osmiridium-coordinator = { path = "../coordinator" }
-osmiridium-fhe = { path = "../fhe" }
-osmiridium-api = { path = "../api" }
+osmiridium-crypto = { path = "../crypto", version = "0.1.0-alpha" }
+osmiridium-protocol = { path = "../protocol", version = "0.1.0-alpha" }
+osmiridium-network = { path = "../network", version = "0.1.0-alpha" }
+osmiridium-coordinator = { path = "../coordinator", version = "0.1.0-alpha" }
+osmiridium-fhe = { path = "../fhe", version = "0.1.0-alpha" }
+osmiridium-api = { path = "../api", version = "0.1.0-alpha" }
 tokio = { version = "1.0", features = ["full"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"

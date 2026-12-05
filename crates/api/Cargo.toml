@@ -6,9 +6,9 @@ license.workspace = true
 edition = "2021"
 
 [dependencies]
-osmiridium-coordinator = { path = "../coordinator" }
-osmiridium-protocol = { path = "../protocol" }
-osmiridium-network = { path = "../network" }
+osmiridium-coordinator = { path = "../coordinator", version = "0.1.0-alpha" }
+osmiridium-protocol = { path = "../protocol", version = "0.1.0-alpha" }
+osmiridium-network = { path = "../network", version = "0.1.0-alpha" }
 tonic = { version = "0.12", features = ["transport"] }
 prost = "0.13"
 axum = "0.7"
