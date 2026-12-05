@@ -2,6 +2,7 @@
 name = "osmiridium-testing"
 description = "Testing utilities and framework for Osmiridium SMPC"
 version = { workspace = true }
+license.workspace = true
 publish = false
 edition = "2021"
 

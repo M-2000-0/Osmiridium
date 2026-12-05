@@ -2,6 +2,7 @@
 name = "osmiridium-network"
 description = "Secure network communication layer for MPC parties"
 version = { workspace = true }
+license.workspace = true
 edition = "2021"
 
 [dependencies]

@@ -3,6 +3,7 @@ name = "osmiridium-crypto"
 description = "Core cryptographic primitives for the Osmiridium SMPC platform"
 edition = "2021"
 version = { workspace = true }
+license.workspace = true
 
 [dependencies]
 ark-ff = { version = "0.5", features = ["asm", "parallel"] }
