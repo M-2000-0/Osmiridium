@@ -148,7 +148,7 @@ async fn test_tls_config_creation() {
         org: "Test".into(),
     })
     .unwrap();
-    let client_cert = generate_self_signed(&CertConfig {
+    let _client_cert = generate_self_signed(&CertConfig {
         common_name: "party-0".into(),
         org: "Test".into(),
     })
@@ -186,7 +186,7 @@ async fn test_tls_fingerprint_verifier_accepts_valid_cert() {
     .unwrap();
 
     let valid_fp = cert_fingerprint(&server_cert.cert_der);
-    let wrong_fp = cert_fingerprint(&wrong_cert.cert_der);
+    let _wrong_fp = cert_fingerprint(&wrong_cert.cert_der);
 
     let verifier = FingerprintVerifier::new(vec![valid_fp]);
 
@@ -245,7 +245,7 @@ async fn test_tls_rejects_unpinned_peer() {
         party_id: 1,
         ..Default::default()
     };
-    let server_transport = TcpTransport::new(
+    let _server_transport = TcpTransport::new(
         server_config,
         Identity::generate(1, "server"),
         "127.0.0.1:0".to_string(),
