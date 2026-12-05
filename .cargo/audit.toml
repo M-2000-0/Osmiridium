@@ -1,0 +1,12 @@
+# cargo-audit configuration.
+#
+# The four ignores below are "unmaintained" advisories: there is no fixed
+# version to upgrade to, and none of them is a known vulnerability. Each is a
+# tracked migration, not a permanent exemption.
+[advisories]
+ignore = [
+    "RUSTSEC-2026-0381", # bincode 1.x unmaintained — used by osmiridium-api for wire messages
+    "RUSTSEC-2025-0141", # chrono unmaintained — used by osmiridium-api for timestamps
+    "RUSTSEC-2026-0543", # paste unmaintained — transitive via ark-ff 0.5
+    "RUSTSEC-2024-0436", # rustls-pemfile unmaintained — used by osmiridium-network for PEM loading
+]
