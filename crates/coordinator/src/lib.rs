@@ -352,6 +352,7 @@ impl Coordinator {
     /// - `ttl_completed` applies to `Completed` sessions (measured from `completed_at`)
     /// - `ttl_failed` applies to `Failed`/`Cancelled` sessions (from `completed_at` or `created_at`)
     /// - `ttl_created` applies to `Created`/`Configured` sessions stuck without progress (from `created_at`)
+    ///
     /// Returns the number of sessions removed. Logs an audit entry per removal.
     pub fn cleanup_expired(
         &mut self,
