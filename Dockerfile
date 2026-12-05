@@ -14,8 +14,12 @@ RUN cargo build --release --bin osmiridium-cli
 
 FROM debian:bookworm-slim
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates curl \
+# Upgrade before installing: ca-certificates and curl alone leave the packages
+# baked into the base image (libpam, zlib, libzstd) at their image-time
+# versions, which is what the container scan reports.
+RUN apt-get update \
+    && apt-get upgrade -y \
+    && apt-get install -y --no-install-recommends ca-certificates curl \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
