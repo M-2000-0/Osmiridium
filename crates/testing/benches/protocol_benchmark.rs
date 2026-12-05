@@ -28,7 +28,8 @@ fn bench_circuit_build(c: &mut Criterion) {
                     w = circuit.add(w, o);
                 }
                 circuit.set_num_inputs(0);
-                criterion::black_box(circuit.validate().unwrap());
+                let validated = circuit.validate();
+                criterion::black_box(&validated);
             },
             BatchSize::SmallInput,
         )

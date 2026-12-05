@@ -1,5 +1,7 @@
 # Osmiridium
 
+[![CI](https://github.com/M-2000-0/Osmiridium/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/M-2000-0/Osmiridium/actions/workflows/ci.yml)
+
 Secure Multi-Party Computation (SMPC) platform implementing SPDZ-family protocols with malicious security.
 
 ## Overview
@@ -192,8 +194,8 @@ cargo run -p osmiridium-cli -- bench --size 100 --repeats 10
 
 ## License
 
-BUSL-1.1
+Source-available under the Business Source License 1.1 (BUSL-1.1) — not an OSI-approved open-source license. See [LICENSE](LICENSE) for permitted uses and the commercial-license requirement.
 
 ---
 
-Version: 0.1.0-alpha | Last updated: 2026-08-24
+Version: 0.1.0-alpha · Maintained by [Patricio Zambrano](https://github.com/M-2000-0)
