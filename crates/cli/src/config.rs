@@ -64,11 +64,6 @@ impl Default for Config {
 }
 
 impl Config {
-    /// Load configuration from environment variables.
-    pub fn from_env() -> Self {
-        Self::from_env_with_file(None)
-    }
-
     /// Load from optional TOML file, with env vars overriding file values.
     /// File path can be passed explicitly or via `OSMOSMPC_CONFIG` env var.
     pub fn from_env_with_file(path: Option<&str>) -> Self {
