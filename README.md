@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/M-2000-0/Osmiridium/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/M-2000-0/Osmiridium/actions/workflows/ci.yml)
 
+Rust 1.97 · 8-crate workspace, ~10k lines · CI runs build, clippy, tests, audit, deny, coverage and a container scan
+
 Secure Multi-Party Computation (SMPC) platform implementing SPDZ-family protocols with malicious security.
 
 ## Overview
